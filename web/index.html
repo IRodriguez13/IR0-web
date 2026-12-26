@@ -1,1 +1,26 @@
-<!DOCTYPE html><title>IR0</title><p>In development.</p>
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>IR0 on the web</title>
+<link rel="stylesheet" href="style.css">
+<header>
+	<p><b>IR0</b>, a kernel <a href="https://github.com/IRodriguez13/IR0">written from scratch</a>, compiled to WebAssembly. Everything runs in this tab. <span id="status" role="status"></span></p>
+	<form id="bar">
+		<label>CPUs <input id="cpus" type="number" value="1" disabled title="One for now"></label>
+		<label><input id="keep" type="checkbox" checked> Keep changes in this browser</label>
+		<label><input id="empty" type="checkbox"> Start from an empty disk</label>
+		<label>Display <select id="display" disabled title="IR0 has no display here yet"><option>1280x720</option></select></label>
+		<label><input id="gl" type="checkbox" disabled title="IR0 has no display here yet"> GL</label>
+		<button id="share" type="button" disabled title="Not yet">Share a folder...</button>
+		<label>at <input id="share-path" value="/mnt/host" disabled title="Not yet"></label>
+		<label><input id="share-ro" type="checkbox" disabled title="Not yet"> read-only</label>
+		<label>Network <input id="network" placeholder="none" disabled title="Not yet"></label>
+		<button id="boot" type="submit">Boot</button>
+		<button id="reboot" type="button" disabled>Reboot</button>
+		<button id="reset" type="button" title="Forget the changes kept in this browser and boot again">Reset</button>
+	</form>
+</header>
+<pre id="console" tabindex="0" aria-label="Console"></pre>
+<script type="module" src="main.mjs"></script>
+</html>

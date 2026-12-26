@@ -54,11 +54,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 def main():
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    args.add_argument("--port", type=int, default=8080)
+    args.add_argument("--port", type=int, default=8080, help="0: any free one")
     port = args.parse_args().port
     os.chdir(WEB)
-    print(f"http://127.0.0.1:{port}/", flush=True)
-    http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+    server.serve_forever()
 
 
 if __name__ == "__main__":
