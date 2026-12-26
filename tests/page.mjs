@@ -170,7 +170,7 @@ try {
 	const url = await said(server, 'stdout', /(http:\S+)/);
 	const chrome = spawn(process.env.CHROME ?? 'google-chrome', ['--headless=new',
 		'--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`,
-		'--remote-debugging-port=0', 'about:blank']);
+		'--remote-debugging-port=0', 'about:blank'], { detached: true });
 	children.push(chrome);
 	const page = await Page.open(await said(chrome, 'stderr', /DevTools listening on (\S+)/));
 	await test(page, url, process.argv[2]);
@@ -182,7 +182,8 @@ try {
 	await Promise.all(children.map((c) => new Promise((resolve) => {
 		c.removeAllListeners('exit');
 		c.on('exit', resolve);
-		c.kill('SIGTERM');
+		// Chrome is several processes: its group, or some still write.
+		c.spawnargs.includes('--headless=new') ? process.kill(-c.pid, 'SIGKILL') : c.kill();
 	})));
 	rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
