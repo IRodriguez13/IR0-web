@@ -20,6 +20,8 @@ let over = false;
  * Word 0: bytes written. Word 1: bytes read. Then the bytes.
  */
 let keys, keyBytes;
+/* Rows and columns of the page's terminal, written by the page. */
+let winsize;
 /* Linux input packets: two counters, then 12-byte records (type, code, value). */
 let input, inputRecs;
 let sharedAt = 0n;
@@ -115,6 +117,12 @@ const imports = {
 	console_write: (buf, len) => {
 		postMessage({ console: decoder.decode(copyOut(buf, len), { stream: true }) });
 	},
+	winsize: () => {
+		if (!winsize)
+			return 0;
+		return ((Atomics.load(winsize, 0) & 0xffff) << 16) |
+			(Atomics.load(winsize, 1) & 0xffff);
+	},
 	console_read: () => {
 		if (!keys)
 			return -1;
@@ -204,6 +212,8 @@ async function prepare(data) {
 		input = new Int32Array(data.input);
 		inputRecs = new Uint8Array(data.input, 8);
 	}
+	if (data.winsize)
+		winsize = new Int32Array(data.winsize);
 	bytes = new Uint8Array(data.memory.buffer);
 	words = new Int32Array(data.memory.buffer);
 	const instance = await WebAssembly.instantiate(data.module,

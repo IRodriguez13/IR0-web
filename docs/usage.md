@@ -62,6 +62,7 @@ shared folder.
 
 - **Boot**, **Reboot**, and **Reset**.
 - **CPUs**, from 1 to 8.
+- **Text** sets how large the terminal letters are. The guest is told how many rows and columns fit.
 - **Keep changes in this browser** stores writes in OPFS.
 - **Start from an empty disk** ignores those kept changes on the next boot.
 - **Display** is the serial console, or the 800x600 framebuffer.
@@ -70,8 +71,8 @@ shared folder.
 - **Network** gives the guest an Ethernet link. Its checkbox is to the right of the name.
 - **GL** stays off. This kernel has no OpenGL.
 
-The console still shows the boot log before the prompt. systemd and a
-desktop are not offered.
+The disk has BusyBox, `nano`, `vim` and `less`. The console still shows
+the boot log before the prompt. systemd and a desktop are not offered.
 
 ## Browser
 

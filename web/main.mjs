@@ -23,6 +23,9 @@ const WASM_PAGE = 65536;
 const MAX_PAGES = 262144n;
 const MEM_MIB = { least: 64, usual: 256, most: 2048 };
 const MAX_CPUS = 8;
+/* Rows in word 0, columns in word 1. The kernel asks while a program runs. */
+const sizeBuf = new SharedArrayBuffer(8);
+const sizeWords = new Int32Array(sizeBuf);
 
 const $ = (id) => document.getElementById(id);
 const options = new URLSearchParams(location.search);
@@ -33,6 +36,27 @@ let shareHandle = null;	/* a picked directory, when the browser can give one */
 
 function status(text) {
 	$('status').textContent = text;
+}
+
+/* How many letters fit in the console, so the guest terminal matches it. */
+function publishSize() {
+	const el = $('console');
+	const px = Number($('text-size').value) || 20;
+
+	el.style.fontSize = `${px}px`;
+	const style = getComputedStyle(el);
+	const line = parseFloat(style.lineHeight) || px * 1.3;
+	const probe = document.createElement('span');
+	probe.textContent = 'M'.repeat(40);
+	probe.style.cssText = `position:absolute;visibility:hidden;font:${style.font}`;
+	document.body.append(probe);
+	const cell = probe.getBoundingClientRect().width / 40 || px * 0.6;
+	probe.remove();
+	const cols = Math.max(20, Math.floor((el.clientWidth - 16) / cell));
+	const rows = Math.max(8, Math.floor((el.clientHeight - 12) / line));
+
+	Atomics.store(sizeWords, 0, rows);
+	Atomics.store(sizeWords, 1, cols);
 }
 
 const terminal = new Terminal();
@@ -137,11 +161,16 @@ function blit() {
 
 function print(text) {
 	const view = $('console');
-	const follow = view.scrollHeight - view.scrollTop - view.clientHeight < 40;
+	const line = parseFloat(getComputedStyle(view).lineHeight) || 26;
 
 	view.textContent = terminal.write(text);
-	if (follow)
-		view.scrollTop = view.scrollHeight;
+	/* A full-screen program moves the cursor; keep that line in view. */
+	const top = terminal.row * line;
+	const bottom = top + line;
+	if (bottom > view.scrollTop + view.clientHeight)
+		view.scrollTop = bottom - view.clientHeight;
+	else if (top < view.scrollTop)
+		view.scrollTop = top;
 }
 
 function applyDisplay() {
@@ -256,6 +285,7 @@ async function boot(forget = false) {
 	terminal.reset();
 	$('console').textContent = '';
 	status('Loading...');
+	publishSize();
 	await afterStop();
 	const lack = missing();
 	if (lack)
@@ -336,6 +366,7 @@ async function boot(forget = false) {
 			net: wantNet,
 			keyboard: keyboardBuf,
 			input: inputBuf,
+			winsize: sizeBuf,
 		});
 		return wait;
 	});
@@ -406,6 +437,9 @@ $('bar').addEventListener('submit', (e) => {
 $('reboot').addEventListener('click', () => start());
 $('reset').addEventListener('click', () => start(true));
 $('display').addEventListener('change', applyDisplay);
+$('text-size').addEventListener('input', publishSize);
+window.addEventListener('resize', publishSize);
+publishSize();
 $('share').addEventListener('click', async () => {
 	try {
 		if (window.showDirectoryPicker) {

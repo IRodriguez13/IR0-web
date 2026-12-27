@@ -42,7 +42,8 @@ ln -s busybox "$root/bin/sh"
 ln -s ../bin/busybox "$root/sbin/init"
 for app in ls cat echo mount umount mkdir rm cp mv uname ps dmesg sleep \
 	sync reboot poweroff halt cttyhack id whoami login getty stty \
-	passwd adduser addgroup chmod chown grep hostname ping ifconfig; do
+	passwd adduser addgroup chmod chown grep hostname ping ifconfig \
+	clear; do
 	ln -s busybox "$root/bin/$app"
 done
 ln -s ../../bin/busybox "$root/usr/bin/id"
@@ -64,6 +65,16 @@ extract "$(finddeb 'libpcre2-8-0_*.deb')"
 extract "$(finddeb 'libzstd1_*.deb')"
 extract "$(finddeb 'libcrypt1_*.deb')"
 extract "$(finddeb 'libcap2_*.deb')"
+extract "$(finddeb 'libacl1_*.deb')"
+extract "$(finddeb 'libtinfo6_*.deb')"
+extract "$(finddeb 'libncursesw6_*.deb')"
+extract "$(finddeb 'ncurses-base_*.deb')"
+extract "$(finddeb 'libgpm2_*.deb')"
+extract "$(finddeb 'nano_*.deb')"
+extract "$(finddeb 'vim-common_*.deb')"
+extract "$(finddeb 'vim-runtime_*.deb')"
+extract "$(finddeb 'vim-tiny_*.deb')"
+extract "$(finddeb 'less_*.deb')"
 # Debian pam_limits.so, which sudo's PAM stack loads, needs libsystemd.so.0.
 extract "$(finddeb 'libsystemd0_*.deb')"
 # libcap-ng may live next to the other debs, not in CACHE
@@ -107,6 +118,7 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export HOME=${HOME:-/home/ir0}
 export USER=${USER:-ir0}
 export PS1='\h:\w\$ '
+export TERM=linux
 EOF
 cp "$root/etc/profile" "$root/home/ir0/.profile"
 
@@ -162,11 +174,16 @@ unshare --map-root-user --map-auto -- sh -eu -c '
 	chown -R 0:0 "$root"
 	chown -R 1000:1000 "$root/home/ir0"
 	chmod 4755 "$root/usr/bin/sudo"
+	ln -sfn vim.tiny "$root/usr/bin/vim"
+	ln -sfn vim.tiny "$root/usr/bin/vi"
+	ln -sfn ../usr/bin/nano "$root/bin/nano"
+	ln -sfn ../usr/bin/vim.tiny "$root/bin/vim"
+	ln -sfn ../usr/bin/less "$root/bin/less"
 	chown root:shadow "$root/usr/sbin/unix_chkpwd"
 	chmod 2755 "$root/usr/sbin/unix_chkpwd"
 	chmod 0440 "$root/etc/sudoers" "$root/etc/sudoers.d/ir0"
 	chmod 600 "$root/etc/shadow"
 	rm -f "$out"
-	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 49152
+	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 98304
 ' sh "$root" "$out"
 echo "$out $(wc -c < "$out") bytes"

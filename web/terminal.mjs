@@ -14,6 +14,8 @@ export class Terminal {
 		this.row = 0;
 		this.col = 0;
 		this.pending = '';
+		this.saved = null;
+		this.savedCursor = null;
 	}
 
 	write(text) {
@@ -75,12 +77,24 @@ export class Terminal {
 	escape(seq) {
 		if (seq.startsWith('\x1b]'))
 			return;
+		/* Character set: ESC ( B and the like. The letter is not text. */
+		if (seq.length === 2 && '()'.includes(seq[1]))
+			return;
+		if (seq.startsWith('\x1b(') || seq.startsWith('\x1b)'))
+			return;
 		if (!seq.startsWith('\x1b['))
 			return;
 		const final = seq[seq.length - 1];
+		const priv = seq[2] === '?';
 		const body = seq.slice(2, -1).replace(/^\?/, '');
 		const args = body.split(';').map((part) => part === '' ? 0 : Number(part));
 		const n = args[0] || 0;
+		if (priv && (final === 'h' || final === 'l') && (n === 47 || n === 1047 || n === 1049)) {
+			this.alternate(final === 'h');
+			return;
+		}
+		if (priv)
+			return;
 		if (final === 'H' || final === 'f') {
 			this.row = Math.max(0, (args[0] || 1) - 1);
 			this.col = Math.max(0, (args[1] || 1) - 1);
@@ -98,7 +112,42 @@ export class Terminal {
 			this.col += n || 1;
 		} else if (final === 'D') {
 			this.col = Math.max(0, this.col - (n || 1));
+		} else if (final === 'G' || final === '`') {
+			this.col = Math.max(0, (n || 1) - 1);
+		} else if (final === 'd') {
+			this.row = Math.max(0, (n || 1) - 1);
+			this.grow();
+		} else if (final === 'E') {
+			this.row += n || 1;
+			this.col = 0;
+			this.grow();
+		} else if (final === 'F') {
+			this.row = Math.max(0, this.row - (n || 1));
+			this.col = 0;
+		} else if (final === 's') {
+			this.savedCursor = { row: this.row, col: this.col };
+		} else if (final === 'u' && this.savedCursor) {
+			this.row = this.savedCursor.row;
+			this.col = this.savedCursor.col;
+			this.grow();
 		}
+	}
+
+	alternate(on) {
+		if (on) {
+			if (!this.saved)
+				this.saved = { lines: this.lines, row: this.row, col: this.col };
+			this.lines = [''];
+			this.row = 0;
+			this.col = 0;
+			return;
+		}
+		if (!this.saved)
+			return;
+		this.lines = this.saved.lines;
+		this.row = this.saved.row;
+		this.col = this.saved.col;
+		this.saved = null;
 	}
 
 	eraseDisplay(mode) {
@@ -148,6 +197,8 @@ function readEscape(data, at) {
 	if (at + 1 >= data.length)
 		return null;
 	const next = data[at + 1];
+	if (next === '(' || next === ')')
+		return at + 2 < data.length ? data.slice(at, at + 3) : null;
 	if (next === '[') {
 		for (let i = at + 2; i < data.length; i++) {
 			const code = data.charCodeAt(i);

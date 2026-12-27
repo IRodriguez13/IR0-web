@@ -33,6 +33,24 @@ check('a bare newline starts the next line at the left',
 	bare.write('first\nsecond'),
 	'first\nsecond');
 
+const alt = new Terminal();
+alt.write('shell\r\n');
+alt.write('\x1b[?1049h\x1b[H\x1b[Jeditor');
+check('an editor screen hides the shell', alt.text(), 'editor');
+check('leaving the editor brings the shell back',
+	alt.write('\x1b[?1049l'),
+	'shell\n');
+
+const column = new Terminal();
+check('a column move places the next text',
+	column.write('^X Exit\x1b[15G^R Read'),
+	'^X Exit       ^R Read');
+
+const charset = new Terminal();
+check('a character-set escape is not printed',
+	charset.write('\x1b(Bnano'),
+	'nano');
+
 const split = new Terminal();
 split.write('ir0:~$ ');
 split.write('\x1b[');

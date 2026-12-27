@@ -7,8 +7,9 @@ demo: a light bar of controls, and a dark console that shows the boot log
 until the prompt.
 
 **Status: in development.** The page boots the kernel, autologin starts a
-shell as `ir0`, and `sudo` can raise privileges (password `ir0`). The bar
-starts 1 to 8 CPUs, can show the 800x600 framebuffer, and can share a host
+shell as `ir0`, and `sudo` can raise privileges (password `ir0`). The disk
+has `nano`, `vim` and `less`. The bar starts 1 to 8 CPUs, sets the size of
+the terminal letters, can show the 800x600 framebuffer, and can share a host
 folder or give the guest a network link. GL stays off. systemd and a desktop
 are not offered. The console still shows the boot log.
 
