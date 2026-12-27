@@ -213,7 +213,17 @@ cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
     {
       "type": "command",
       "key": "Kernel",
-      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 $4 $5\"; else uname -sr; fi"
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3\"; else uname -sr; fi"
+    },
+    {
+      "type": "command",
+      "key": "SMP",
+      "text": "n=$(grep -c '^processor' /proc/cpuinfo); case \" $(uname -v) \" in *' SMP '*) echo \"online (${n}vCPUs)\";; *) echo \"offline (${n}vCPUs)\";; esac"
+    },
+    {
+      "type": "command",
+      "key": "Scheduling strategy",
+      "text": "set -- $(uname -v); if [ \"$2\" != IR0 ]; then echo unknown; elif [ \"$4\" = SMP ] || [ \"$4\" = UP ]; then s=$5; else s=$4; fi; case \"$s\" in Priority|priority|prio) echo PRIOR;; *) echo \"$s\";; esac"
     },
     "uptime",
     "shell",

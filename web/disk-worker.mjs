@@ -13,6 +13,6 @@ onmessage = async ({ data }) => {
 		postMessage({ ready: true, size: disk.size });
 		serveDisk(data.rpc, data.memory, disk);
 	} catch (e) {
-		postMessage({ error: String(e.stack || e) });
+		postMessage({ error: e.message || String(e) });
 	}
 };
