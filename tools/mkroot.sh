@@ -67,10 +67,16 @@ extract "$(finddeb 'libcrypt1_*.deb')"
 extract "$(finddeb 'libcap2_*.deb')"
 extract "$(finddeb 'libacl1_*.deb')"
 extract "$(finddeb 'libtinfo6_*.deb')"
+extract "$(finddeb 'libncursesw6_*.deb')"
 extract "$(finddeb 'ncurses-base_*.deb')"
+extract "$(finddeb 'libgpm2_*.deb')"
+extract "$(finddeb 'nano_*.deb')"
 extract "$(finddeb 'vim-common_*.deb')"
 extract "$(finddeb 'vim-runtime_*.deb')"
 extract "$(finddeb 'vim-tiny_*.deb')"
+extract "$(finddeb 'less_*.deb')"
+extract "$(finddeb 'libyyjson0_*.deb')"
+extract "$(finddeb 'fastfetch_*.deb')"
 # tcc and the headers it needs to compile and link a C program.
 # The packages are extracted, not patched.
 tccdeb=$(ls "$(dirname "$sudodeb")"/tcc_*.deb 2>/dev/null | head -n 1 || true)
@@ -131,11 +137,82 @@ alias llh='ls -lah'
 EOF
 cp "$root/etc/profile" "$root/home/ir0/.profile"
 
+# Same identity fastfetch shows on ISD. The logo is a file: the Debian
+# binary is not patched. Kernel comes from uname -v, plus "generic": the
+# kernel does not yet name the build. uname -s stays Linux.
+# The CPU line is the model name in /proc/cpuinfo. fastfetch's own CPU
+# module looks for "CPU implementer", which this kernel does not print.
 cat > "$root/etc/os-release" <<'EOF'
 NAME="ISD"
 ID=isd
 PRETTY_NAME="ISD 0.1 — IR0 Software Distribution"
 VERSION_ID="0.1"
+EOF
+mkdir -p "$root/etc/xdg/fastfetch"
+cat > "$root/etc/xdg/fastfetch/logo.txt" <<'EOF'
+                                                    $2*
+    $1=+==+*+-.         .:*#%%%##*=:.           $2.
+   $1.%=*@@@@@@@%#+:..-*@@@%*+=+***%%*-
+       $1=%%@@@@@@@@@@@@#-          =%@#.
+         $1:=#%@@@@@@@@+             :#@*           $2.
+            $1:+*%@@@@@#-             =@@=
+               $1.:*@@@@@@%+:         -@@#.
+                  $1=@%**#@@@@%*-.    #@@@%-
+                  $1:#%*...-+#%@@@@@#%@@@@@@@#+:
+                   $1.-+#+:.. ..+%@@@@@@@@@@@@@@@#=.
+                      $1:=++++*####*==*##%@@@@@@@@@%=-
+  $2.                           .       $1...-=+*%@@%#+-
+      $2*                       .
+EOF
+cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
+{
+  "logo": {
+    "type": "file",
+    "source": "/etc/xdg/fastfetch/logo.txt",
+    "color": { "1": "white", "2": "black" },
+    "padding": { "right": 3 }
+  },
+  "modules": [
+    "title",
+    "separator",
+    {
+      "type": "os",
+      "key": "OS",
+      "format": "{name} {version-id} - IR0 Software Distribution {arch}"
+    },
+    "host",
+    {
+      "type": "command",
+      "key": "Kernel",
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 generic\"; else uname -sr; fi"
+    },
+    {
+      "type": "command",
+      "key": "SMP",
+      "text": "n=$(grep -c '^processor' /proc/cpuinfo); case \" $(uname -v) \" in *' SMP '*) echo \"online (${n}vCPUs)\";; *) echo \"offline (${n}vCPUs)\";; esac"
+    },
+    {
+      "type": "command",
+      "key": "Scheduling strategy",
+      "text": "set -- $(uname -v); if [ \"$2\" != IR0 ]; then echo unknown; elif [ \"$4\" = SMP ] || [ \"$4\" = UP ]; then s=$5; else s=$4; fi; case \"$s\" in Priority|priority|prio) echo PRIOR;; *) echo \"$s\";; esac"
+    },
+    "uptime",
+    "shell",
+    "display",
+    "terminal",
+    {
+      "type": "command",
+      "key": "CPU",
+      "text": "grep '^model name' /proc/cpuinfo | /bin/busybox sed -n '1s/.*: //p'"
+    },
+    "memory",
+    "swap",
+    "disk",
+    "locale",
+    "break",
+    "colors"
+  ]
+}
 EOF
 
 # Manuals and the parts of vim that editing does not need. The binaries
@@ -219,7 +296,10 @@ unshare --map-root-user --map-auto -- sh -eu -c '
 	chmod 1777 "$root/tmp"
 	ln -sfn vim.tiny "$root/usr/bin/vim"
 	ln -sfn vim.tiny "$root/usr/bin/vi"
+	ln -sfn ../usr/bin/nano "$root/bin/nano"
 	ln -sfn ../usr/bin/vim.tiny "$root/bin/vim"
+	ln -sfn ../usr/bin/less "$root/bin/less"
+	ln -sfn ../usr/bin/fastfetch "$root/bin/fastfetch"
 	ln -sfn ../usr/bin/tcc "$root/bin/tcc"
 	[ -x "$root/usr/bin/doom" ] && ln -sfn ../usr/bin/doom "$root/bin/doom"
 	chown root:shadow "$root/usr/sbin/unix_chkpwd"

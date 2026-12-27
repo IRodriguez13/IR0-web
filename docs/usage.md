@@ -72,7 +72,11 @@ shared folder.
 - **Network** gives the guest an Ethernet link. Its checkbox is to the right of the name.
 - **GL** stays off. This kernel has no OpenGL.
 
-The disk has BusyBox, `vim`, `tcc` and Doom. `ll` is `ls -la` and `llh` is `ls -lah`.
+The disk has BusyBox, `nano`, `vim`, `less`, `fastfetch`, `tcc` and Doom.
+`ll` is `ls -la` and `llh` is `ls -lah`. `fastfetch` uses the ISD logo and
+shows the kernel as `IR0 0.0.1 generic`. The CPU line is the `model name`
+in `/proc/cpuinfo`. `SMP` says online or offline and how many vCPUs
+`nproc` would count. `Scheduling strategy` is CFS, RR or PRIOR.
 `tcc` compiles a C file: `tcc hello.c -o hello`.
 Doom draws on the 800x600 display: choose that display, run `doom`, and use the
 arrow keys. The user `ir0` can open the framebuffer and the keyboard device. The shareware WAD is on the disk. There is no sound in this page.
