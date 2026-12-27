@@ -10,6 +10,7 @@ import {
 } from './keymap.mjs';
 import { RPC_BYTES } from './disk-rpc.mjs';
 import { P9_RPC_BYTES } from './share-rpc.mjs';
+import { Terminal } from './terminal.mjs';
 
 const IMAGE = 'images/root.img';
 /* Shared with the CPU worker: two counters and a ring of typed bytes. */
@@ -21,7 +22,6 @@ const WASM_PAGE = 65536;
 // --max-memory of IR0's scripts/make/platform/wasm-link.mk, in pages.
 const MAX_PAGES = 262144n;
 const MEM_MIB = { least: 64, usual: 256, most: 2048 };
-const MAX_CONSOLE_CHARS = 1 << 20;
 const MAX_CPUS = 8;
 
 const $ = (id) => document.getElementById(id);
@@ -35,10 +35,7 @@ function status(text) {
 	$('status').textContent = text;
 }
 
-/* A terminal's text without what only a terminal understands. */
-function plain(text) {
-	return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]|\r/g, '');
-}
+const terminal = new Terminal();
 
 function queueInput(type, code, value) {
 	if (!machine?.input || !code && type === EV_KEY)
@@ -142,9 +139,7 @@ function print(text) {
 	const view = $('console');
 	const follow = view.scrollHeight - view.scrollTop - view.clientHeight < 40;
 
-	view.append(plain(text));
-	if (view.textContent.length > MAX_CONSOLE_CHARS)
-		view.textContent = view.textContent.slice(-MAX_CONSOLE_CHARS / 2);
+	view.textContent = terminal.write(text);
 	if (follow)
 		view.scrollTop = view.scrollHeight;
 }
@@ -258,6 +253,7 @@ async function boot(forget = false) {
 	turnOff();
 	$('boot').disabled = true;
 	$('console').hidden = false;
+	terminal.reset();
 	$('console').textContent = '';
 	status('Loading...');
 	await afterStop();

@@ -69,5 +69,7 @@ serve: install
 	python3 tools/serve.py --port $(PORT) --share "$(SHARE)"
 
 test: install
+	node tests/terminal.mjs
+	node tests/console.mjs
 	node tests/buttons.mjs $(EVIDENCE)
 	node tests/share-net.mjs $(EVIDENCE)
