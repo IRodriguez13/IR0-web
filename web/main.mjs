@@ -147,6 +147,21 @@ function print(text) {
 		view.scrollTop = view.scrollHeight;
 }
 
+function applyDisplay() {
+	const wantFb = Boolean(machine?.fb && $('display').value);
+
+	if (machine?.frame) {
+		cancelAnimationFrame(machine.frame);
+		machine.frame = 0;
+	}
+	$('screen').hidden = !wantFb;
+	$('console').hidden = wantFb;
+	if (wantFb) {
+		$('screen').focus();
+		blit();
+	}
+}
+
 function turnOff() {
 	if (machine?.frame)
 		cancelAnimationFrame(machine.frame);
@@ -155,6 +170,7 @@ function turnOff() {
 	machine?.disk.terminate();
 	machine = null;
 	$('screen').hidden = true;
+	$('console').hidden = false;
 	$('boot').disabled = false;
 	$('reboot').disabled = true;
 }
@@ -238,6 +254,7 @@ async function boot(forget = false) {
 
 	turnOff();
 	$('boot').disabled = true;
+	$('console').hidden = false;
 	$('console').textContent = '';
 	status('Loading...');
 	await afterStop();
@@ -275,13 +292,6 @@ async function boot(forget = false) {
 		w.onerror = (e) => machine === mine &&
 			stopped(`The machine failed: ${e.message}`);
 	}
-	const diskReady = ready(disk);
-	disk.postMessage({
-		memory, rpc: diskRpc,
-		disk: { image: files.image, id: files.id, keep,
-			forget: forget || $('empty').checked },
-	});
-	await diskReady;
 	disk.onmessage = ({ data }) => {
 		if (machine !== mine)
 			return;
@@ -290,6 +300,13 @@ async function boot(forget = false) {
 		else if (data.error)
 			stopped(`The machine failed: ${data.error}`);
 	};
+	const diskReady = ready(disk);
+	disk.postMessage({
+		memory, rpc: diskRpc,
+		disk: { image: files.image, id: files.id, keep,
+			forget: forget || $('empty').checked },
+	});
+	await diskReady;
 	const prepared = cpus.map((cpu, i) => {
 		const wait = ready(cpu);
 
@@ -317,11 +334,8 @@ async function boot(forget = false) {
 		if (i === 0) {
 			mine.sharedWords = new Int32Array(memory.buffer);
 			mine.sharedIndex = Number(shared) / 4;
-			if (started[i].fb && $('display').value) {
+			if (started[i].fb)
 				mine.fb = started[i].fb;
-				$('screen').hidden = false;
-				blit();
-			}
 		}
 		cpu.onmessage = ({ data }) => {
 			if (machine !== mine)
@@ -342,6 +356,7 @@ async function boot(forget = false) {
 			timer.onmessage = () => cpu.postMessage({ start: true });
 		timer.postMessage({ memory, shared, epoch });
 	}
+	applyDisplay();
 	status(`Running on ${ncpu} CPU${ncpu === 1 ? '' : 's'}, changes ${keep ?
 		'kept in this browser' : 'lost when it stops'}. No network.`);
 }
@@ -367,6 +382,7 @@ $('bar').addEventListener('submit', (e) => {
 });
 $('reboot').addEventListener('click', () => start());
 $('reset').addEventListener('click', () => start(true));
+$('display').addEventListener('change', applyDisplay);
 if (options.has('keep'))
 	$('keep').checked = options.get('keep') !== '0';
 $('empty').checked = options.get('empty') === '1';

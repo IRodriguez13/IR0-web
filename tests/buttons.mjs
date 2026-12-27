@@ -109,7 +109,9 @@ class Page {
 	}
 
 	async type(text) {
-		await this.run("document.getElementById('console').focus()");
+		await this.run(`(document.getElementById('screen').hidden
+			? document.getElementById('console')
+			: document.getElementById('screen')).focus()`);
 		for (const ch of text) {
 			await this.run(`(${stroke})(${JSON.stringify(ch)})`);
 			await sleep(40);
@@ -167,9 +169,10 @@ async function test(page, url, evidence) {
 	const boot = await page.consoleText();
 	if (/ASSERT_PASS|KTM_SUITE_OK|SUITE_END|TEST_BEGIN|kernel\.ktest/.test(boot))
 		throw new Error('the default kernel printed the test suite');
-	const shown = await page.run(`!document.getElementById('screen').hidden`);
-	if (!shown)
-		throw new Error('Display did not show the framebuffer');
+	const serialOnly = await page.run(`document.getElementById('screen').hidden &&
+		!document.getElementById('console').hidden`);
+	if (!serialOnly)
+		throw new Error('the default session is not the serial console');
 	await page.shot(evidence, '14-boot-prompt.png');
 	console.log('ok 2 - Boot showed boot text, then a shell prompt');
 
@@ -262,8 +265,8 @@ async function test(page, url, evidence) {
 	await page.restart('eight CPUs reached a shell prompt');
 	await page.type('cat /proc/cpuinfo\n');
 	await page.until(
-		`document.getElementById('console').textContent.includes('processor')`,
-		'/proc/cpuinfo');
+		`/processor\\s*:\\s*7/.test(document.getElementById('console').textContent)`,
+		'/proc/cpuinfo processor 7');
 	const cpuinfo = await page.consoleText();
 	const processors = [...cpuinfo.matchAll(/processor\s*:\s*(\d+)/g)]
 		.map((m) => m[1]);
@@ -273,6 +276,25 @@ async function test(page, url, evidence) {
 	}
 	await page.shot(evidence, '8-cpus.png');
 	console.log('ok 11 - CPUs=8: the guest saw processors 0 through 7');
+
+	await page.run(`document.getElementById('display').value = '800x600';
+		document.getElementById('display').dispatchEvent(new Event('change'));`);
+	const fbOn = await page.run(`!document.getElementById('screen').hidden &&
+		document.getElementById('console').hidden`);
+	if (!fbOn)
+		throw new Error('Display 800x600 did not switch to the framebuffer');
+	const box = await page.run(`(() => {
+		const r = document.getElementById('screen').getBoundingClientRect();
+		return { w: Math.round(r.width), h: Math.round(r.height) };
+	})()`);
+	if (box.w < 790 || box.h < 590)
+		throw new Error(`Display canvas was scaled down to ${box.w}x${box.h}`);
+	await page.type('clear\n');
+	await sleep(300);
+	await page.type('cat /proc/cpuinfo\n');
+	await sleep(800);
+	await page.shot(evidence, '25-display-cpuinfo.png');
+	console.log('ok 12 - Display 800x600 showed the framebuffer session');
 }
 
 const evidence = process.argv[2];

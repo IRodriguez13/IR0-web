@@ -32,11 +32,13 @@ a { color: #0645ad; }
 	margin: 0 auto;
 	background: #000;
 	cursor: none;
-	max-width: 100%;
-	max-height: 40vh;
+	width: min(800px, 100%);
+	height: auto;
+	aspect-ratio: 800 / 600;
 	image-rendering: pixelated;
 }
 #screen[hidden] { display: none; }
+#console[hidden] { display: none; }
 #console {
 	flex: 1;
 	min-height: 0;

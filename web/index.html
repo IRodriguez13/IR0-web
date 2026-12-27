@@ -10,7 +10,10 @@
 		<label>CPUs <input id="cpus" type="number" min="1" max="8" value="1" title="How many CPUs this machine starts"></label>
 		<label><input id="keep" type="checkbox" checked> Keep changes in this browser</label>
 		<label><input id="empty" type="checkbox"> Start from an empty disk</label>
-		<label>Display <select id="display" title="The linear framebuffer of this machine"><option>800x600</option></select></label>
+		<label>Display <select id="display" title="Serial session, or the 800x600 framebuffer">
+			<option value="">serial</option>
+			<option value="800x600">800x600</option>
+		</select></label>
 		<label><input id="gl" type="checkbox" disabled title="This wasm kernel has no OpenGL"> GL</label>
 		<button id="share" type="button" disabled title="Share a folder needs a 9p transport; this machine has no bus">Share a folder...</button>
 		<label>at <input id="share-path" value="/mnt/host" disabled title="Share a folder needs a 9p transport; this machine has no bus"></label>
