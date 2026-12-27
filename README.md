@@ -9,7 +9,7 @@ until the prompt.
 **Status: in development.** The page boots the kernel, autologin starts a
 shell as `ir0`. `sudo` asks for the password `ir0` and only runs `id`, or
 `ping -c 1` with one address. It does not give a root shell. The disk
-has `nano`, `vim`, `less`, `fastfetch`, `tree`, `file`, `htop`, `bc`, `curl` and Doom.
+has `vim`, the `tcc` compiler, and Doom.
 `ll` lists with `ls -la`. The console draws the prompt cursor. The bar
 starts 1 to 8 CPUs, sets the size of the terminal letters, can show the 800x600
 framebuffer, and can share a host folder or give the guest a network link. GL

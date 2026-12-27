@@ -60,58 +60,28 @@ extract "$(finddeb 'libpam-runtime_*.deb')"
 extract "$(finddeb 'libselinux1_*.deb')"
 extract "$(finddeb 'libssl3t64_*.deb')"
 extract "$(finddeb 'zlib1g_*.deb')"
+extract "$(finddeb 'libzstd1_*.deb')"
 extract "$(finddeb 'libapparmor1_*.deb')"
 extract "$(finddeb 'libpcre2-8-0_*.deb')"
-extract "$(finddeb 'libzstd1_*.deb')"
 extract "$(finddeb 'libcrypt1_*.deb')"
 extract "$(finddeb 'libcap2_*.deb')"
 extract "$(finddeb 'libacl1_*.deb')"
 extract "$(finddeb 'libtinfo6_*.deb')"
-extract "$(finddeb 'libncursesw6_*.deb')"
 extract "$(finddeb 'ncurses-base_*.deb')"
-extract "$(finddeb 'libgpm2_*.deb')"
-extract "$(finddeb 'nano_*.deb')"
 extract "$(finddeb 'vim-common_*.deb')"
 extract "$(finddeb 'vim-runtime_*.deb')"
 extract "$(finddeb 'vim-tiny_*.deb')"
-extract "$(finddeb 'less_*.deb')"
-extract "$(finddeb 'libyyjson0_*.deb')"
-extract "$(finddeb 'fastfetch_*.deb')"
-extract "$(finddeb 'tree_*.deb')"
-extract "$(finddeb 'libreadline8t64_*.deb')"
-extract "$(finddeb 'bc_*.deb')"
-extract "$(finddeb 'htop_*.deb')"
-extract "$(finddeb 'libmagic1t64_*.deb')"
-extract "$(finddeb 'libmagic-mgc_*.deb')"
-extract "$(finddeb 'file_*.deb')"
-extract "$(finddeb 'libcurl4t64_*.deb')"
-extract "$(finddeb 'curl_*.deb')"
-extract "$(finddeb 'ca-certificates_*.deb')"
-extract "$(finddeb 'libbz2-1.0_*.deb')"
-extract "$(finddeb 'liblzma5_*.deb')"
-extract "$(finddeb 'libbrotli1_*.deb')"
-extract "$(finddeb 'libgssapi-krb5-2_*.deb')"
-extract "$(finddeb 'libidn2-0_*.deb')"
-extract "$(finddeb 'libldap2_*.deb')"
-extract "$(finddeb 'libnghttp2-14_*.deb')"
-extract "$(finddeb 'libnghttp3-9_*.deb')"
-extract "$(finddeb 'libpsl5t64_*.deb')"
-extract "$(finddeb 'librtmp1_*.deb')"
-extract "$(finddeb 'libssh2-1t64_*.deb')"
-extract "$(finddeb 'libk5crypto3_*.deb')"
-extract "$(finddeb 'libkrb5-3_*.deb')"
-extract "$(finddeb 'libkrb5support0_*.deb')"
-extract "$(finddeb 'libsasl2-2_*.deb')"
-extract "$(finddeb 'libgnutls30t64_*.deb')"
-extract "$(finddeb 'libunistring5_*.deb')"
-extract "$(finddeb 'libp11-kit0_*.deb')"
-extract "$(finddeb 'libtasn1-6_*.deb')"
-extract "$(finddeb 'libhogweed6t64_*.deb')"
-extract "$(finddeb 'libnettle8t64_*.deb')"
-extract "$(finddeb 'libffi8_*.deb')"
-extract "$(finddeb 'libkeyutils1_*.deb')"
-extract "$(finddeb 'libcom-err2_*.deb')"
-extract "$(finddeb 'libgmp10_*.deb')"
+# tcc and the headers it needs to compile and link a C program.
+# The packages are extracted, not patched.
+tccdeb=$(ls "$(dirname "$sudodeb")"/tcc_*.deb 2>/dev/null | head -n 1 || true)
+[ -n "$tccdeb" ] || tccdeb=$(ls "$cache"/tcc_*.deb 2>/dev/null | head -n 1 || true)
+[ -n "$tccdeb" ] || { echo "mkroot: missing tcc .deb" >&2; exit 1; }
+extract "$tccdeb"
+extract "$(finddeb 'libc6-dev_*.deb')"
+extract "$(finddeb 'libc-dev-bin_*.deb')"
+extract "$(finddeb 'libcrypt-dev_*.deb')"
+extract "$(finddeb 'linux-libc-dev_*.deb')"
+extract "$(finddeb 'rpcsvc-proto_*.deb')"
 # Debian pam_limits.so, which sudo's PAM stack loads, needs libsystemd.so.0.
 extract "$(finddeb 'libsystemd0_*.deb')"
 # libcap-ng may live next to the other debs, not in CACHE
@@ -161,91 +131,19 @@ alias llh='ls -lah'
 EOF
 cp "$root/etc/profile" "$root/home/ir0/.profile"
 
-# The certificate bundle is normally made by the package's postinst.
-# Extracting the package does not run that script.
-if [ -d "$root/usr/share/ca-certificates" ]; then
-	mkdir -p "$root/etc/ssl/certs"
-	find "$root/usr/share/ca-certificates" -name '*.crt' -print | sort |
-		while read -r cert; do cat "$cert"; done > "$root/etc/ssl/certs/ca-certificates.crt"
-fi
-
-# Same identity fastfetch shows on ISD. The logo is a file: the Debian
-# binary is not patched. Kernel comes from uname -v, plus "generic": the
-# kernel does not yet name the build. uname -s stays Linux.
-# The CPU line is the model name in /proc/cpuinfo. fastfetch's own CPU
-# module looks for "CPU implementer", which this kernel does not print.
 cat > "$root/etc/os-release" <<'EOF'
 NAME="ISD"
 ID=isd
 PRETTY_NAME="ISD 0.1 — IR0 Software Distribution"
 VERSION_ID="0.1"
 EOF
-mkdir -p "$root/etc/xdg/fastfetch"
-cat > "$root/etc/xdg/fastfetch/logo.txt" <<'EOF'
-                                                    $2*
-    $1=+==+*+-.         .:*#%%%##*=:.           $2.
-   $1.%=*@@@@@@@%#+:..-*@@@%*+=+***%%*-
-       $1=%%@@@@@@@@@@@@#-          =%@#.
-         $1:=#%@@@@@@@@+             :#@*           $2.
-            $1:+*%@@@@@#-             =@@=
-               $1.:*@@@@@@%+:         -@@#.
-                  $1=@%**#@@@@%*-.    #@@@%-
-                  $1:#%*...-+#%@@@@@#%@@@@@@@#+:
-                   $1.-+#+:.. ..+%@@@@@@@@@@@@@@@#=.
-                      $1:=++++*####*==*##%@@@@@@@@@%=-
-  $2.                           .       $1...-=+*%@@%#+-
-      $2*                       .
-EOF
-cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
-{
-  "logo": {
-    "type": "file",
-    "source": "/etc/xdg/fastfetch/logo.txt",
-    "color": { "1": "white", "2": "black" },
-    "padding": { "right": 3 }
-  },
-  "modules": [
-    "title",
-    "separator",
-    {
-      "type": "os",
-      "key": "OS",
-      "format": "{name} {version-id} - IR0 Software Distribution {arch}"
-    },
-    "host",
-    {
-      "type": "command",
-      "key": "Kernel",
-      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 generic\"; else uname -sr; fi"
-    },
-    {
-      "type": "command",
-      "key": "SMP",
-      "text": "n=$(grep -c '^processor' /proc/cpuinfo); case \" $(uname -v) \" in *' SMP '*) echo \"online (${n}vCPUs)\";; *) echo \"offline (${n}vCPUs)\";; esac"
-    },
-    {
-      "type": "command",
-      "key": "Scheduling strategy",
-      "text": "set -- $(uname -v); if [ \"$2\" != IR0 ]; then echo unknown; elif [ \"$4\" = SMP ] || [ \"$4\" = UP ]; then s=$5; else s=$4; fi; case \"$s\" in Priority|priority|prio) echo PRIOR;; *) echo \"$s\";; esac"
-    },
-    "uptime",
-    "shell",
-    "display",
-    "terminal",
-    {
-      "type": "command",
-      "key": "CPU",
-      "text": "grep '^model name' /proc/cpuinfo | /bin/busybox sed -n '1s/.*: //p'"
-    },
-    "memory",
-    "swap",
-    "disk",
-    "locale",
-    "break",
-    "colors"
-  ]
-}
-EOF
+
+# Manuals and the parts of vim that editing does not need. The binaries
+# stay as the packages installed them.
+rm -rf "$root/usr/share/doc" "$root/usr/share/man" "$root/usr/share/info" \
+	"$root/usr/share/lintian" "$root/usr/share/bug" "$root/usr/share/doc-base" \
+	"$root/usr/share/vim/vim91/doc" "$root/usr/share/vim/vim91/lang" \
+	"$root/usr/share/vim/vim91/spell" "$root/usr/share/vim/vim91/tutor"
 
 # IR0's own Doom port, built for this disk. The WAD is the shareware release.
 # These two files are local and are not committed.
@@ -318,23 +216,18 @@ unshare --map-root-user --map-auto -- sh -eu -c '
 	chown -R 0:0 "$root"
 	chown -R 1000:1000 "$root/home/ir0"
 	chmod 4755 "$root/usr/bin/sudo"
+	chmod 1777 "$root/tmp"
 	ln -sfn vim.tiny "$root/usr/bin/vim"
 	ln -sfn vim.tiny "$root/usr/bin/vi"
-	ln -sfn ../usr/bin/nano "$root/bin/nano"
 	ln -sfn ../usr/bin/vim.tiny "$root/bin/vim"
-	ln -sfn ../usr/bin/less "$root/bin/less"
-	ln -sfn ../usr/bin/fastfetch "$root/bin/fastfetch"
-	ln -sfn ../usr/bin/tree "$root/bin/tree"
-	ln -sfn ../usr/bin/file "$root/bin/file"
-	ln -sfn ../usr/bin/htop "$root/bin/htop"
-	ln -sfn ../usr/bin/bc "$root/bin/bc"
-	ln -sfn ../usr/bin/curl "$root/bin/curl"
+	ln -sfn ../usr/bin/tcc "$root/bin/tcc"
 	[ -x "$root/usr/bin/doom" ] && ln -sfn ../usr/bin/doom "$root/bin/doom"
 	chown root:shadow "$root/usr/sbin/unix_chkpwd"
 	chmod 2755 "$root/usr/sbin/unix_chkpwd"
 	chmod 0440 "$root/etc/sudoers"
 	chmod 600 "$root/etc/shadow"
 	rm -f "$out"
-	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 163840
+	# 96 MiB. GitHub blocks a file larger than 100 MiB.
+	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 98304
 ' sh "$root" "$out"
 echo "$out $(wc -c < "$out") bytes"
