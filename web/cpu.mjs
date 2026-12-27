@@ -2,6 +2,7 @@
 // The CPU of the machine: the imports that IR0's arch/wasm/host.h declares.
 
 import { Disk } from './disk.mjs';
+import { jitImports } from './jit.mjs';
 
 const EIO = 5;
 
@@ -10,6 +11,15 @@ let bytes, words;	/* its memory */
 let disk, epoch, cmdline;
 let taskStart, userLoop;
 let over = false;
+/*
+ * The page writes typed bytes here: this worker is often inside Atomics.wait
+ * and cannot take a message until that wait ends.
+ * Word 0: bytes written. Word 1: bytes read. Then the bytes.
+ */
+let keys, keyBytes;
+/* Linux input packets: two counters, then 12-byte records (type, code, value). */
+let input, inputRecs;
+let sharedAt = 0n;
 /*
  * By address of the task: its shadow stack pointer, and what resumes it. A
  * dead one stays until its address is of another.
@@ -115,10 +125,40 @@ const imports = {
 	console_write: (buf, len) => {
 		postMessage({ console: decoder.decode(copyOut(buf, len), { stream: true }) });
 	},
-	console_read: () => -1,
+	console_read: () => {
+		if (!keys)
+			return -1;
+		const wrote = Atomics.load(keys, 0);
+		const read = Atomics.load(keys, 1);
+
+		if (read === wrote)
+			return -1;
+		const b = keyBytes[read % keyBytes.length];
+
+		Atomics.store(keys, 1, read + 1);
+		return b;
+	},
+	input_read: () => {
+		if (!input)
+			return -1n;
+		const wrote = Atomics.load(input, 0);
+		const read = Atomics.load(input, 1);
+
+		if (read === wrote)
+			return -1n;
+		const at = (read % (inputRecs.length / 12)) * 12;
+		const type = inputRecs[at] | (inputRecs[at + 1] << 8);
+		const code = inputRecs[at + 2] | (inputRecs[at + 3] << 8);
+		const value = inputRecs[at + 4] | (inputRecs[at + 5] << 8) |
+			(inputRecs[at + 6] << 16) | (inputRecs[at + 7] << 24);
+
+		Atomics.store(input, 1, read + 1);
+		return BigInt(type) | (BigInt(code) << 16n) |
+			(BigInt(value >>> 0) << 32n);
+	},
 	disk_size: (unit) => BigInt(unit === 0 ? disk.size : 0),
 	disk_read: (unit, offset, buf, len) => diskDo(unit, offset, len,
-		(at, n) => bytes.set(disk.bytes.subarray(at, at + n), Number(buf))),
+		(at, n) => bytes.set(disk.read(at, n), Number(buf))),
 	disk_write: (unit, offset, buf, len) => diskDo(unit, offset, len,
 		(at) => disk.write(at, copyOut(buf, len))),
 	disk_flush: (unit) => diskDo(unit, 0, 0, () => disk.flush()),
@@ -132,18 +172,40 @@ const imports = {
 
 async function prepare(data) {
 	({ epoch, cmdline } = data);
+	keys = new Int32Array(data.keyboard);
+	keyBytes = new Uint8Array(data.keyboard, 8);
+	if (data.input) {
+		input = new Int32Array(data.input);
+		inputRecs = new Uint8Array(data.input, 8);
+	}
 	disk = await Disk.open(data.disk);
 	if (disk.notice)
 		postMessage({ notice: disk.notice });
 	bytes = new Uint8Array(data.memory.buffer);
 	words = new Int32Array(data.memory.buffer);
 	const instance = await WebAssembly.instantiate(data.module,
-		{ env: { memory: data.memory }, ir0: imports });
+		{ env: { memory: data.memory }, ir0: imports,
+		  unkernel: jitImports(data.memory, () => ex) });
 
 	ex = instance.exports;
 	taskStart = WebAssembly.promising(ex.ir0_task_start);
 	userLoop = WebAssembly.promising(ex.ir0_user_loop);
-	postMessage({ shared: ex.ir0_cpu_shared(0) });
+	sharedAt = ex.ir0_cpu_shared(0);
+	const fb = ex.wasm_fb_info ? Number(ex.wasm_fb_info()) : 0;
+	let screen;
+
+	if (fb) {
+		const info = new DataView(data.memory.buffer, fb, 24);
+
+		screen = {
+			base: Number(info.getBigUint64(0, true)),
+			width: info.getUint32(8, true),
+			height: info.getUint32(12, true),
+			pitch: info.getUint32(16, true),
+			bpp: info.getUint32(20, true),
+		};
+	}
+	postMessage({ shared: sharedAt, fb: screen });
 }
 
 onmessage = ({ data }) => {

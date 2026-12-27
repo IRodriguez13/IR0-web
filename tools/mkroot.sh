@@ -1,0 +1,171 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# A small ext2 root: Debian BusyBox, Debian sudo, a user in group sudo.
+# Packages are extracted, never patched.
+#
+#   tools/mkroot.sh BUSYBOX CACHE SUDO_DEB OUT.img
+set -eu
+
+busybox=${1:?busybox binary}
+cache=${2:?directory of extracted Debian arm64 .deb files}
+sudodeb=${3:?sudo .deb}
+out=${4:?output image}
+
+root=$(mktemp -d "${TMPDIR:-/tmp}/ir0-root.XXXXXX")
+trap 'unshare --map-root-user --map-auto -- rm -rf "$root"' EXIT INT TERM
+
+extract() {
+	deb=$1
+	[ -f "$deb" ] || { echo "mkroot: missing $deb" >&2; exit 1; }
+	dpkg-deb -x "$deb" "$root"
+}
+
+finddeb() {
+	found=
+	for f in "$cache"/$1; do
+		if [ -f "$f" ]; then
+			found=$f
+			break
+		fi
+	done
+	[ -n "$found" ] || { echo "mkroot: no $cache/$1" >&2; exit 1; }
+	printf '%s\n' "$found"
+}
+
+mkdir -p "$root/bin" "$root/sbin" "$root/etc" "$root/proc" "$root/sys" \
+	"$root/dev" "$root/tmp" "$root/root" "$root/usr/bin" "$root/home" \
+	"$root/run" "$root/var/run"
+
+cp "$busybox" "$root/bin/busybox"
+chmod 755 "$root/bin/busybox"
+ln -s busybox "$root/bin/sh"
+ln -s ../bin/busybox "$root/sbin/init"
+for app in ls cat echo mount umount mkdir rm cp mv uname ps dmesg sleep \
+	sync reboot poweroff halt cttyhack id whoami login getty stty \
+	passwd adduser addgroup chmod chown grep hostname; do
+	ln -s busybox "$root/bin/$app"
+done
+ln -s ../../bin/busybox "$root/usr/bin/id"
+
+extract "$sudodeb"
+extract "$(finddeb 'libc6_*.deb')"
+extract "$(finddeb 'libgcc-s1_*.deb')"
+extract "$(finddeb 'libaudit1_*.deb')"
+extract "$(finddeb 'libaudit-common_*.deb')"
+extract "$(finddeb 'libpam0g_*.deb')"
+extract "$(finddeb 'libpam-modules_*.deb')"
+extract "$(finddeb 'libpam-modules-bin_*.deb')"
+extract "$(finddeb 'libpam-runtime_*.deb')"
+extract "$(finddeb 'libselinux1_*.deb')"
+extract "$(finddeb 'libssl3t64_*.deb')"
+extract "$(finddeb 'zlib1g_*.deb')"
+extract "$(finddeb 'libapparmor1_*.deb')"
+extract "$(finddeb 'libpcre2-8-0_*.deb')"
+extract "$(finddeb 'libzstd1_*.deb')"
+extract "$(finddeb 'libcrypt1_*.deb')"
+extract "$(finddeb 'libcap2_*.deb')"
+# Debian pam_limits.so, which sudo's PAM stack loads, needs libsystemd.so.0.
+extract "$(finddeb 'libsystemd0_*.deb')"
+# libcap-ng may live next to the other debs, not in CACHE
+capng=$(ls "$(dirname "$sudodeb")"/libcap-ng0_*.deb 2>/dev/null | head -n 1 || true)
+[ -n "$capng" ] || capng=$(ls "$cache"/libcap-ng0_*.deb 2>/dev/null | head -n 1 || true)
+[ -n "$capng" ] || { echo "mkroot: missing libcap-ng0 .deb" >&2; exit 1; }
+extract "$capng"
+
+ln -sfn usr/lib "$root/lib"
+
+# Image configuration: users, PAM stacks generated on Debian by pam-auth-update,
+# autologin of the unprivileged user. Not a package patch.
+hash=$(openssl passwd -6 ir0)
+cat > "$root/etc/passwd" <<EOF
+root:x:0:0:root:/root:/bin/sh
+ir0:x:1000:1000:ir0:/home/ir0:/bin/sh
+EOF
+cat > "$root/etc/group" <<EOF
+root:x:0:
+tty:x:5:ir0
+sudo:x:27:ir0
+shadow:x:42:
+ir0:x:1000:
+EOF
+cat > "$root/etc/shadow" <<EOF
+root:*:20000:0:99999:7:::
+ir0:${hash}:20000:0:99999:7:::
+EOF
+chmod 600 "$root/etc/shadow"
+mkdir -p "$root/home/ir0" "$root/etc/pam.d"
+printf 'ir0\n' > "$root/etc/hostname"
+printf '127.0.0.1\tlocalhost ir0\n' > "$root/etc/hosts"
+cat > "$root/etc/nsswitch.conf" <<'EOF'
+passwd: files
+group: files
+shadow: files
+hosts: files
+EOF
+cat > "$root/etc/profile" <<'EOF'
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export HOME=${HOME:-/home/ir0}
+export USER=${USER:-ir0}
+export PS1='\h:\w\$ '
+EOF
+cp "$root/etc/profile" "$root/home/ir0/.profile"
+
+# Local sudoers drop-in: this guest has a serial tty, and sudo's use_pty
+# would move the password prompt onto a pts that the page does not type into.
+mkdir -p "$root/etc/sudoers.d"
+cat > "$root/etc/sudoers.d/ir0" <<'EOF'
+Defaults	!use_pty
+EOF
+chmod 0440 "$root/etc/sudoers.d/ir0"
+
+# Debian PAM stacks that libpam-runtime would install.
+cat > "$root/etc/pam.d/common-auth" <<'EOF'
+auth	[success=1 default=ignore]	pam_unix.so nullok
+auth	requisite			pam_deny.so
+auth	required			pam_permit.so
+EOF
+cat > "$root/etc/pam.d/common-account" <<'EOF'
+account	[success=1 new_authtok_reqd=done default=ignore]	pam_unix.so
+account	requisite			pam_deny.so
+account	required			pam_permit.so
+EOF
+cat > "$root/etc/pam.d/common-password" <<'EOF'
+password	[success=1 default=ignore]	pam_unix.so obscure yescrypt
+password	requisite			pam_deny.so
+password	required			pam_permit.so
+EOF
+cat > "$root/etc/pam.d/common-session" <<'EOF'
+session	required	pam_unix.so
+EOF
+cat > "$root/etc/pam.d/common-session-noninteractive" <<'EOF'
+session	required	pam_unix.so
+EOF
+
+cat > "$root/etc/inittab" <<'EOF'
+::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/mount -t sysfs sysfs /sys
+::sysinit:/bin/mount -t devtmpfs devtmpfs /dev
+::sysinit:/bin/mount -t devpts devpts /dev/pts
+::sysinit:/bin/hostname -F /etc/hostname
+::sysinit:/bin/chown root:tty /dev/ttyS0 /dev/console /dev/tty
+::sysinit:/bin/chmod 660 /dev/ttyS0 /dev/console /dev/tty
+::respawn:/bin/cttyhack /bin/login -f ir0
+::ctrlaltdel:/bin/reboot
+::shutdown:/bin/umount -a -r
+EOF
+
+# sudo, sudoers and the whole tree must be owned by root in the image.
+unshare --map-root-user --map-auto -- sh -eu -c '
+	root=$1
+	out=$2
+	chown -R 0:0 "$root"
+	chown -R 1000:1000 "$root/home/ir0"
+	chmod 4755 "$root/usr/bin/sudo"
+	chown root:shadow "$root/usr/sbin/unix_chkpwd"
+	chmod 2755 "$root/usr/sbin/unix_chkpwd"
+	chmod 0440 "$root/etc/sudoers" "$root/etc/sudoers.d/ir0"
+	chmod 600 "$root/etc/shadow"
+	rm -f "$out"
+	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 49152
+' sh "$root" "$out"
+echo "$out $(wc -c < "$out") bytes"
