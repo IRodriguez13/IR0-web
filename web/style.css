@@ -41,6 +41,7 @@ a { color: #0645ad; }
 #screen[hidden] { display: none; }
 #console[hidden] { display: none; }
 #console {
+	position: relative;
 	flex: 1;
 	min-height: 0;
 	margin: 0;
@@ -52,3 +53,14 @@ a { color: #0645ad; }
 	color: #e6e9f0;
 	font: 20px/1.3 ui-monospace, "DejaVu Sans Mono", monospace;
 }
+#cursor {
+	position: absolute;
+	width: 0.6em;
+	height: 1.15em;
+	background: #e6e9f0;
+	opacity: 0.55;
+	animation: blink 1s step-end infinite;
+	pointer-events: none;
+}
+#cursor[hidden] { display: none; }
+@keyframes blink { 50% { opacity: 0; } }

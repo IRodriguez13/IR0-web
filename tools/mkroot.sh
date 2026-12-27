@@ -75,6 +75,8 @@ extract "$(finddeb 'vim-common_*.deb')"
 extract "$(finddeb 'vim-runtime_*.deb')"
 extract "$(finddeb 'vim-tiny_*.deb')"
 extract "$(finddeb 'less_*.deb')"
+extract "$(finddeb 'libyyjson0_*.deb')"
+extract "$(finddeb 'fastfetch_*.deb')"
 # Debian pam_limits.so, which sudo's PAM stack loads, needs libsystemd.so.0.
 extract "$(finddeb 'libsystemd0_*.deb')"
 # libcap-ng may live next to the other debs, not in CACHE
@@ -121,6 +123,31 @@ export PS1='\h:\w\$ '
 export TERM=linux
 EOF
 cp "$root/etc/profile" "$root/home/ir0/.profile"
+
+# Image configuration, not a package patch. Kernel comes from uname -v,
+# where IR0 puts its name; uname -s stays Linux for the ABI.
+mkdir -p "$root/etc/xdg/fastfetch"
+cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
+{
+  "modules": [
+    "title",
+    "separator",
+    "os",
+    {
+      "type": "command",
+      "key": "Kernel",
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3\"; else uname -sr; fi"
+    },
+    "uptime",
+    "shell",
+    "cpu",
+    "memory",
+    "disk",
+    "break",
+    "colors"
+  ]
+}
+EOF
 
 # Local sudoers drop-in: this guest has a serial tty, and sudo's use_pty
 # would move the password prompt onto a pts that the page does not type into.
@@ -179,6 +206,7 @@ unshare --map-root-user --map-auto -- sh -eu -c '
 	ln -sfn ../usr/bin/nano "$root/bin/nano"
 	ln -sfn ../usr/bin/vim.tiny "$root/bin/vim"
 	ln -sfn ../usr/bin/less "$root/bin/less"
+	ln -sfn ../usr/bin/fastfetch "$root/bin/fastfetch"
 	chown root:shadow "$root/usr/sbin/unix_chkpwd"
 	chmod 2755 "$root/usr/sbin/unix_chkpwd"
 	chmod 0440 "$root/etc/sudoers" "$root/etc/sudoers.d/ir0"

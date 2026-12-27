@@ -33,6 +33,9 @@ const options = new URLSearchParams(location.search);
 let machine = null;	/* workers while it is on */
 let files = null;	/* the kernel and the disk, once loaded */
 let shareHandle = null;	/* a picked directory, when the browser can give one */
+let cellWidth = 12;
+
+const terminal = new Terminal();
 
 function status(text) {
 	$('status').textContent = text;
@@ -52,14 +55,31 @@ function publishSize() {
 	document.body.append(probe);
 	const cell = probe.getBoundingClientRect().width / 40 || px * 0.6;
 	probe.remove();
+	cellWidth = cell;
 	const cols = Math.max(20, Math.floor((el.clientWidth - 16) / cell));
 	const rows = Math.max(8, Math.floor((el.clientHeight - 12) / line));
 
 	Atomics.store(sizeWords, 0, rows);
 	Atomics.store(sizeWords, 1, cols);
+	placeCursor();
 }
 
-const terminal = new Terminal();
+/* The block sits on the terminal cursor, which is where the prompt types. */
+function placeCursor() {
+	const view = $('console');
+	const cursor = $('cursor');
+	const line = parseFloat(getComputedStyle(view).lineHeight) || 26;
+
+	if (!machine || view.hidden) {
+		cursor.hidden = true;
+		return;
+	}
+	cursor.hidden = false;
+	cursor.style.width = `${cellWidth}px`;
+	cursor.style.height = `${line}px`;
+	cursor.style.left = `${8 + terminal.col * cellWidth}px`;
+	cursor.style.top = `${6 + terminal.row * line}px`;
+}
 
 function queueInput(type, code, value) {
 	if (!machine?.input || !code && type === EV_KEY)
@@ -163,7 +183,8 @@ function print(text) {
 	const view = $('console');
 	const line = parseFloat(getComputedStyle(view).lineHeight) || 26;
 
-	view.textContent = terminal.write(text);
+	$('console-text').textContent = terminal.write(text);
+	placeCursor();
 	/* A full-screen program moves the cursor; keep that line in view. */
 	const top = terminal.row * line;
 	const bottom = top + line;
@@ -182,6 +203,7 @@ function applyDisplay() {
 	}
 	$('screen').hidden = !wantFb;
 	$('console').hidden = wantFb;
+	placeCursor();
 	if (wantFb) {
 		$('screen').focus();
 		blit();
@@ -198,6 +220,7 @@ function turnOff() {
 	machine = null;
 	$('screen').hidden = true;
 	$('console').hidden = false;
+	$('cursor').hidden = true;
 	$('boot').disabled = false;
 	$('reboot').disabled = true;
 }
@@ -283,7 +306,8 @@ async function boot(forget = false) {
 	$('boot').disabled = true;
 	$('console').hidden = false;
 	terminal.reset();
-	$('console').textContent = '';
+	$('console-text').textContent = '';
+	$('cursor').hidden = true;
 	status('Loading...');
 	publishSize();
 	await afterStop();

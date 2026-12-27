@@ -71,8 +71,14 @@ shared folder.
 - **Network** gives the guest an Ethernet link. Its checkbox is to the right of the name.
 - **GL** stays off. This kernel has no OpenGL.
 
-The disk has BusyBox, `nano`, `vim` and `less`. The console still shows
-the boot log before the prompt. systemd and a desktop are not offered.
+The disk has BusyBox, `nano`, `vim`, `less` and `fastfetch`. `fastfetch` reads the
+kernel name from `uname -v`; `uname -s` stays Linux. The console draws a block
+on the prompt cursor. The console still shows the boot log before the prompt.
+systemd and a desktop are not offered.
+
+`tools/serve.py` listens on 127.0.0.1 only. It does not list directories, does
+not serve files outside `web/`, and keeps `--share` inside that folder, with a
+limit on each read and write. Do not publish this server.
 
 ## Browser
 
