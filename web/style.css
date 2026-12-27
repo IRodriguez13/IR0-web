@@ -26,7 +26,7 @@ a { color: #0645ad; }
 #bar input[type="checkbox"] { vertical-align: -2px; }
 #bar button:disabled, #bar input:disabled, #bar select:disabled { opacity: 0.55; }
 #cpus { width: 4em; }
-#share-path, #network { width: 10em; }
+#share-path { width: 10em; }
 #screen {
 	display: block;
 	margin: 0 auto;

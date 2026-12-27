@@ -67,7 +67,7 @@ shared folder.
 - **Display** is the serial console, or the 800x600 framebuffer.
 - **Share a folder** mounts a host folder at `/mnt/host`. Read-only refuses
   guest writes.
-- **Network** gives the guest an Ethernet link.
+- **Network** gives the guest an Ethernet link. Its checkbox is to the right of the name.
 - **GL** stays off. This kernel has no OpenGL.
 
 The console still shows the boot log before the prompt. systemd and a

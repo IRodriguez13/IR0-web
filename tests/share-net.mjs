@@ -179,6 +179,17 @@ try {
 	});
 
 	await withChrome(async (page) => {
+		await page.call('Page.navigate', { url: `${url}?boot=0&keep=0` });
+		await page.until("document.readyState === 'complete'", 'the page');
+		await page.call('Runtime.enable');
+		await page.run("document.getElementById('network').checked = true");
+		await page.run("document.getElementById('boot').click()");
+		await page.until(SHELL, 'Network checkbox reached a shell prompt');
+		await cmd(page, 'ifconfig eth0', '10.0.2.15');
+		console.log('ok 2 - the Network checkbox gave the guest eth0');
+	});
+
+	await withChrome(async (page) => {
 		await boot(page, url, 'network=1');
 		await cmd(page, 'ifconfig eth0', '10.0.2.15');
 		await page.shot(evidence, '29-network-ifconfig.png');
@@ -197,7 +208,7 @@ try {
 		await page.shot(evidence, '30-network-ping.png');
 		if (evidence)
 			writeFileSync(join(evidence, '30-network-ping.txt'), await page.consoleText());
-		console.log('ok 2 - Network: eth0 has 10.0.2.15 and ping to 10.0.2.2 answered');
+		console.log('ok 3 - Network: eth0 has 10.0.2.15 and ping to 10.0.2.2 answered');
 	});
 
 	await withChrome(async (page) => {
@@ -222,7 +233,7 @@ try {
 		await page.shot(evidence, '31-share-rw.png');
 		if (evidence)
 			writeFileSync(join(evidence, '31-share-rw.txt'), await page.consoleText());
-		console.log('ok 3 - Share: host and guest see each other\'s files');
+		console.log('ok 4 - Share: host and guest see each other\'s files');
 	});
 
 	await withChrome(async (page) => {
@@ -245,7 +256,7 @@ try {
 		await page.shot(evidence, '32-share-ro.png');
 		if (evidence)
 			writeFileSync(join(evidence, '32-share-ro.txt'), await page.consoleText());
-		console.log('ok 4 - read-only share refused the guest write');
+		console.log('ok 5 - read-only share refused the guest write');
 	});
 
 	status = 0;

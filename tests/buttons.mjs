@@ -161,6 +161,20 @@ async function test(page, url, evidence) {
 		.every((id) => !document.getElementById(id).disabled)`);
 	if (!liveShare)
 		throw new Error('Share and Network should be usable');
+	const networkBox = await page.run(`(() => {
+		const box = document.getElementById('network');
+		const label = box.parentElement;
+		const text = [...label.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.includes('Network'));
+		if (!text)
+			return null;
+		const range = document.createRange();
+		range.selectNodeContents(text);
+		const word = range.getBoundingClientRect();
+		const tick = box.getBoundingClientRect();
+		return { wordRight: word.right, tickLeft: tick.left, tickWidth: tick.width };
+	})()`);
+	if (!networkBox || networkBox.tickLeft < networkBox.wordRight || networkBox.tickWidth > 24)
+		throw new Error('the Network checkbox should sit just to the right of Network');
 	console.log('ok 1 - the page offers a shell; GL stays off');
 
 	await page.click('boot');
@@ -277,8 +291,12 @@ async function test(page, url, evidence) {
 		if (!processors.includes(String(i)))
 			throw new Error(`CPUs=8 did not bring processor ${i} online: ${processors}`);
 	}
+	await page.type('nproc\n');
+	await page.until(
+		`/ir0:~\\$ nproc\\n8\\n/.test(document.getElementById('console').textContent)`,
+		'nproc printed 8');
 	await page.shot(evidence, '8-cpus.png');
-	console.log('ok 11 - CPUs=8: the guest saw processors 0 through 7');
+	console.log('ok 11 - CPUs=8: the guest saw processors 0 through 7, and nproc printed 8');
 
 	await page.run(`document.getElementById('display').value = '800x600';
 		document.getElementById('display').dispatchEvent(new Event('change'));`);
