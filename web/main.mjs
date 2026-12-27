@@ -9,6 +9,7 @@ import {
 	BTN_LEFT, BTN_RIGHT, BTN_MIDDLE,
 } from './keymap.mjs';
 import { RPC_BYTES } from './disk-rpc.mjs';
+import { P9_RPC_BYTES } from './share-rpc.mjs';
 
 const IMAGE = 'images/root.img';
 /* Shared with the CPU worker: two counters and a ring of typed bytes. */
@@ -28,6 +29,7 @@ const options = new URLSearchParams(location.search);
 
 let machine = null;	/* workers while it is on */
 let files = null;	/* the kernel and the disk, once loaded */
+let shareHandle = null;	/* a picked directory, when the browser can give one */
 
 function status(text) {
 	$('status').textContent = text;
@@ -168,6 +170,7 @@ function turnOff() {
 	machine?.cpus.forEach((w) => w.terminate());
 	machine?.timers.forEach((w) => w.terminate());
 	machine?.disk.terminate();
+	machine?.share?.terminate();
 	machine = null;
 	$('screen').hidden = true;
 	$('console').hidden = false;
@@ -269,7 +272,11 @@ async function boot(forget = false) {
 		maximum: MAX_PAGES,
 		shared: true,
 	});
+	const wantShare = Boolean(shareHandle) || options.get('share') === '1' ||
+		$('share').dataset.on === '1';
+	const wantNet = $('network').checked || options.get('network') === '1';
 	const disk = new Worker('disk-worker.mjs', { type: 'module' });
+	const share = wantShare ? new Worker('share-worker.mjs', { type: 'module' }) : null;
 	const cpus = Array.from({ length: ncpu },
 		() => new Worker('cpu.mjs', { type: 'module' }));
 	const timers = Array.from({ length: ncpu },
@@ -277,9 +284,10 @@ async function boot(forget = false) {
 	const keyboardBuf = new SharedArrayBuffer(8 + KEY_BYTES);
 	const inputBuf = new SharedArrayBuffer(8 + INPUT_BYTES);
 	const diskRpc = new SharedArrayBuffer(RPC_BYTES);
+	const shareRpc = wantShare ? new SharedArrayBuffer(P9_RPC_BYTES) : null;
 	// What performance.now() counts from differs between workers.
 	const epoch = performance.timeOrigin;
-	const mine = { disk, cpus, timers, memory, ncpu,
+	const mine = { disk, share, cpus, timers, memory, ncpu,
 		keyboard: { i32: new Int32Array(keyboardBuf, 0, 2),
 			bytes: new Uint8Array(keyboardBuf, 8) },
 		input: { i32: new Int32Array(inputBuf, 0, 2),
@@ -288,7 +296,7 @@ async function boot(forget = false) {
 
 	machine = mine;
 	$('reboot').disabled = false;
-	for (const w of [disk, ...cpus, ...timers]) {
+	for (const w of [disk, share, ...cpus, ...timers].filter(Boolean)) {
 		w.onerror = (e) => machine === mine &&
 			stopped(`The machine failed: ${e.message}`);
 	}
@@ -307,6 +315,16 @@ async function boot(forget = false) {
 			forget: forget || $('empty').checked },
 	});
 	await diskReady;
+	if (share) {
+		const shareReady = ready(share);
+		share.postMessage({
+			memory, rpc: shareRpc,
+			handle: shareHandle ?? undefined,
+			origin: shareHandle ? undefined : location.origin,
+			readOnly: $('share-ro').checked || options.get('share_ro') === '1',
+		});
+		await shareReady;
+	}
 	const prepared = cpus.map((cpu, i) => {
 		const wait = ready(cpu);
 
@@ -318,6 +336,8 @@ async function boot(forget = false) {
 			ncpu,
 			cmdline: options.get('cmdline') ?? 'root=/dev/vda',
 			diskRpc,
+			shareRpc,
+			net: wantNet,
 			keyboard: keyboardBuf,
 			input: inputBuf,
 		});
@@ -357,8 +377,15 @@ async function boot(forget = false) {
 		timer.postMessage({ memory, shared, epoch });
 	}
 	applyDisplay();
-	status(`Running on ${ncpu} CPU${ncpu === 1 ? '' : 's'}, changes ${keep ?
-		'kept in this browser' : 'lost when it stops'}. No network.`);
+	const bits = [`Running on ${ncpu} CPU${ncpu === 1 ? '' : 's'}`,
+		`changes ${keep ? 'kept in this browser' : 'lost when it stops'}`];
+	if (wantNet)
+		bits.push('network on');
+	else
+		bits.push('no network');
+	if (wantShare)
+		bits.push($('share-ro').checked ? 'folder shared read-only' : 'folder shared');
+	status(`${bits.join(', ')}.`);
 }
 
 function start(forget) {
@@ -383,6 +410,27 @@ $('bar').addEventListener('submit', (e) => {
 $('reboot').addEventListener('click', () => start());
 $('reset').addEventListener('click', () => start(true));
 $('display').addEventListener('change', applyDisplay);
+$('share').addEventListener('click', async () => {
+	try {
+		if (window.showDirectoryPicker) {
+			shareHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+			$('share').dataset.on = '1';
+			status('Folder chosen. Boot to mount it at /mnt/host.');
+			return;
+		}
+	} catch (e) {
+		if (e && e.name === 'AbortError')
+			return;
+	}
+	$('share').dataset.on = '1';
+	status('This browser cannot pick a folder; the local server share will be used.');
+});
+if (options.get('share') === '1')
+	$('share').dataset.on = '1';
+if (options.get('share_ro') === '1')
+	$('share-ro').checked = true;
+if (options.get('network') === '1')
+	$('network').checked = true;
 if (options.has('keep'))
 	$('keep').checked = options.get('keep') !== '0';
 $('empty').checked = options.get('empty') === '1';

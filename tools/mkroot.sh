@@ -34,7 +34,7 @@ finddeb() {
 
 mkdir -p "$root/bin" "$root/sbin" "$root/etc" "$root/proc" "$root/sys" \
 	"$root/dev" "$root/tmp" "$root/root" "$root/usr/bin" "$root/home" \
-	"$root/run" "$root/var/run"
+	"$root/run" "$root/var/run" "$root/mnt" "$root/mnt/host"
 
 cp "$busybox" "$root/bin/busybox"
 chmod 755 "$root/bin/busybox"
@@ -42,7 +42,7 @@ ln -s busybox "$root/bin/sh"
 ln -s ../bin/busybox "$root/sbin/init"
 for app in ls cat echo mount umount mkdir rm cp mv uname ps dmesg sleep \
 	sync reboot poweroff halt cttyhack id whoami login getty stty \
-	passwd adduser addgroup chmod chown grep hostname; do
+	passwd adduser addgroup chmod chown grep hostname ping ifconfig; do
 	ln -s busybox "$root/bin/$app"
 done
 ln -s ../../bin/busybox "$root/usr/bin/id"
@@ -147,6 +147,7 @@ cat > "$root/etc/inittab" <<'EOF'
 ::sysinit:/bin/mount -t devtmpfs devtmpfs /dev
 ::sysinit:/bin/mount -t devpts devpts /dev/pts
 ::sysinit:/bin/hostname -F /etc/hostname
+::sysinit:/bin/mount -t 9p ir0share /mnt/host
 ::sysinit:/bin/chown root:tty /dev/ttyS0 /dev/console /dev/tty
 ::sysinit:/bin/chmod 660 /dev/ttyS0 /dev/console /dev/tty
 ::respawn:/bin/cttyhack /bin/login -f ir0

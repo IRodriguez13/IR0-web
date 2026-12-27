@@ -153,12 +153,15 @@ async function test(page, url, evidence) {
 		.every((id) => !document.getElementById(id).disabled)`);
 	if (!live)
 		throw new Error('a control that should work is disabled');
-	const blocked = await page.run(`['gl','share','share-path','share-ro','network']
-		.every((id) => document.getElementById(id).disabled &&
-			document.getElementById(id).title)`);
-	if (!blocked)
-		throw new Error('a control that cannot work yet has no reason');
-	console.log('ok 1 - the page offers a shell; GL, share and network say why they wait');
+	const glOff = await page.run(`document.getElementById('gl').disabled &&
+		document.getElementById('gl').title`);
+	if (!glOff)
+		throw new Error('GL must stay disabled: this demo has no GPU path');
+	const liveShare = await page.run(`['share','share-path','share-ro','network']
+		.every((id) => !document.getElementById(id).disabled)`);
+	if (!liveShare)
+		throw new Error('Share and Network should be usable');
+	console.log('ok 1 - the page offers a shell; GL stays off');
 
 	await page.click('boot');
 	await page.until(

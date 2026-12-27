@@ -17,7 +17,8 @@ BUSYBOX ?= $(abspath ../../web-userland-work/busybox/usr/bin/busybox)
 DEB_CACHE ?= $(abspath ../../web-userland-work/debian/cache)
 SUDO_DEB ?= $(abspath ../../web-userland-work/debs/sudo_1.9.16p2-3+deb13u5_arm64.deb)
 PORT ?= 8080
-JOBS ?= 4
+JOBS ?= 2
+SHARE ?= $(abspath ../../web-userland-work/share)
 
 .PHONY: all kernel kernel-debug image install serve test
 
@@ -48,7 +49,9 @@ install:
 	python3 tools/install.py --ir0 "$(IR0)" --disk "$(DISK)"
 
 serve: install
-	python3 tools/serve.py --port $(PORT)
+	mkdir -p "$(SHARE)"
+	python3 tools/serve.py --port $(PORT) --share "$(SHARE)"
 
 test: install
 	node tests/buttons.mjs $(EVIDENCE)
+	node tests/share-net.mjs $(EVIDENCE)

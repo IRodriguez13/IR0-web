@@ -3,12 +3,15 @@
 
 import { diskCall, diskSize, OP_FLUSH, OP_READ, OP_WRITE } from './disk-rpc.mjs';
 import { jitImports } from './jit.mjs';
+import { createLink } from './net.mjs';
+import { p9Call } from './share-rpc.mjs';
 
 const EIO = 5;
 
 let ex;			/* the exports of the kernel */
 let bytes, words;	/* its memory */
-let diskRpc, epoch, cmdline, selfCpu, cpuCount;
+let diskRpc, shareRpc, epoch, cmdline, selfCpu, cpuCount;
+let link = null;
 let taskStart, userLoop;
 let over = false;
 /*
@@ -158,6 +161,29 @@ const imports = {
 		diskCall(diskRpc, null, OP_WRITE, unit, offset, buf, Number(len)),
 	disk_flush: (unit) =>
 		diskCall(diskRpc, null, OP_FLUSH, unit, 0, 0, 0),
+	share_present: () => shareRpc ? 1 : 0,
+	p9_exchange: (inn, inLen, out, outLen) =>
+		p9Call(shareRpc, null, inn, inLen, out, outLen),
+	net_present: () => link ? 1 : 0,
+	net_mac: (mac) => {
+		bytes.set(link.mac, Number(mac));
+	},
+	net_send: (frame, len) => {
+		if (!link)
+			return -5;
+		link.send(bytes.slice(Number(frame), Number(frame) + Number(len)));
+		return 0;
+	},
+	net_recv: (frame, cap) => {
+		if (!link)
+			return 0;
+		const got = link.recv();
+		if (!got)
+			return 0;
+		const n = Math.min(got.length, Number(cap));
+		bytes.set(got.subarray(0, n), Number(frame));
+		return n;
+	},
 	exit: (status) => {
 		over = true;
 		postMessage({ exit: status });
@@ -170,6 +196,8 @@ async function prepare(data) {
 	selfCpu = data.cpu ?? 0;
 	cpuCount = data.ncpu ?? 1;
 	diskRpc = data.diskRpc;
+	shareRpc = data.shareRpc ?? null;
+	link = data.net ? createLink() : null;
 	keys = new Int32Array(data.keyboard);
 	keyBytes = new Uint8Array(data.keyboard, 8);
 	if (data.input) {

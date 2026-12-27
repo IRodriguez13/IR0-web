@@ -4,15 +4,35 @@
 
 With the two headers a page needs to share memory between its workers, and
 with byte ranges, which let the disk image be read piece by piece.
+
+--share is a host folder the page can mount at /mnt/host over 9P. Paths
+stay inside that folder.
 """
 import argparse
 import http.server
+import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 RANGE = re.compile(r"bytes=(\d+)-(\d*)$")
+SHARE = None
+
+
+def share_path(rel):
+    if SHARE is None:
+        return None
+    rel = (rel or "").lstrip("/")
+    if ".." in Path(rel).parts:
+        return None
+    target = (SHARE / rel).resolve()
+    try:
+        target.relative_to(SHARE.resolve())
+    except ValueError:
+        return None
+    return target
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -27,6 +47,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/sharefs":
+            return self.sharefs(parsed, write=False)
         asked = RANGE.match(self.headers.get("Range", ""))
         path = Path(self.translate_path(self.path))
         if not asked or not path.is_file():
@@ -51,13 +74,141 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.wfile.write(part)
                 left -= len(part)
 
+    def do_PUT(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/sharefs":
+            return self.sharefs(parsed, write=True)
+        self.send_error(404)
+
+    def sharefs(self, parsed, write):
+        q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        op = q.get("op", "")
+        path = share_path(q.get("path", ""))
+        if path is None:
+            self.send_error(404)
+            return
+        try:
+            if op == "stat":
+                if not path.exists():
+                    self.send_error(404)
+                    return
+                body = json.dumps({
+                    "dir": path.is_dir(),
+                    "lnk": path.is_symlink(),
+                    "size": 0 if path.is_dir() else path.stat().st_size,
+                }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if op == "readdir":
+                if not path.is_dir():
+                    self.send_error(404)
+                    return
+                ents = [{"name": p.name, "dir": p.is_dir()}
+                        for p in sorted(path.iterdir(), key=lambda p: p.name)]
+                body = json.dumps(ents).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if op == "read":
+                if not path.is_file():
+                    self.send_error(404)
+                    return
+                off = int(q.get("offset", "0"))
+                count = int(q.get("count", "0"))
+                with open(path, "rb") as f:
+                    f.seek(off)
+                    data = f.read(count)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if op == "readlink":
+                body = os.readlink(path).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if op == "write" and write:
+                length = int(self.headers.get("Content-Length", "0"))
+                data = self.rfile.read(length) if length else b""
+                off = int(q.get("offset", "0"))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with open(path, "r+b" if path.exists() else "wb") as f:
+                    if path.exists() or off:
+                        f.seek(off)
+                    f.write(data)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if op == "create":
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                self.send_response(204)
+                self.end_headers()
+                return
+            if op == "mkdir":
+                path.mkdir(parents=True, exist_ok=True)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if op == "unlink":
+                if path.is_dir():
+                    path.rmdir()
+                elif path.exists():
+                    path.unlink()
+                self.send_response(204)
+                self.end_headers()
+                return
+            if op == "rename":
+                dest = share_path(q.get("to", ""))
+                if dest is None:
+                    self.send_error(404)
+                    return
+                path.rename(dest)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if op == "truncate":
+                size = int(q.get("size", "0"))
+                with open(path, "r+b") as f:
+                    f.truncate(size)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if op == "symlink":
+                os.symlink(q.get("target", ""), path)
+                self.send_response(204)
+                self.end_headers()
+                return
+        except OSError:
+            self.send_error(500)
+            return
+        self.send_error(400)
+
 
 def main():
+    global SHARE
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--port", type=int, default=8080, help="0: any free one")
-    port = args.parse_args().port
+    args.add_argument("--share", type=Path, default=None,
+                      help="host folder for Share a folder")
+    parsed = args.parse_args()
+    if parsed.share:
+        parsed.share.mkdir(parents=True, exist_ok=True)
+        SHARE = parsed.share.resolve()
     os.chdir(WEB)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", parsed.port), Handler)
     print(f"http://127.0.0.1:{server.server_port}/", flush=True)
     server.serve_forever()
 
