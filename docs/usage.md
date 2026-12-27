@@ -22,16 +22,19 @@ target, which is on IR0 `dev`.
 ## Build and serve
 
 ```sh
-make kernel
-make image
-make serve
+make run
 ```
+
+`make run` builds the wasm kernel if `build/wasm/ir0.wasm` is missing, builds
+the BusyBox disk if that image is missing, then serves the page. The separate
+steps are still there: `make kernel`, `make image`, `make serve`.
 
 Then open `http://127.0.0.1:8080/?boot=0` and press Boot. The shell user is
 `ir0`, password `ir0`. `ls -la` and `sudo id` should work.
 
 `make serve` copies `build/wasm/ir0.wasm` and the disk into `web/` and starts
-`tools/serve.py`. That server sends the Cross-Origin-Opener-Policy and
+`tools/serve.py`. `make clean` removes the wasm kernel build and the kernel
+copied into `web/`. It leaves the disk image and the other IR0 builds. That server sends the Cross-Origin-Opener-Policy and
 Cross-Origin-Embedder-Policy headers shared memory needs. `web/*.wasm` and
 `web/images/` are not committed.
 

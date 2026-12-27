@@ -28,12 +28,13 @@ repository holds the browser half.
 
 ```sh
 make help
-make kernel
-make image
-make serve
+make run
 # then open http://127.0.0.1:8080/?boot=0 and press Boot
 # shell user ir0, password ir0; then: ls -la    sudo id
 ```
+
+`make run` builds the kernel and the disk when they are missing, then starts
+the server. `make clean` removes the wasm kernel build.
 
 `make help` prints the targets and the paths this checkout resolved. By
 default the IR0 tree is `../IR0` when this repo sits beside it. Override

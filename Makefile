@@ -17,7 +17,7 @@ PORT ?= 8080
 JOBS ?= 2
 
 .DEFAULT_GOAL := help
-.PHONY: help all kernel kernel-debug image install serve test
+.PHONY: help all kernel kernel-debug image install serve run test clean
 
 help:
 	@echo "IR0 on the web. Details: docs/usage.md"
@@ -28,6 +28,8 @@ help:
 	@echo "  make image         BusyBox disk with Debian sudo and user ir0"
 	@echo "  make install       copy the kernel and the disk into web/"
 	@echo "  make serve         install, then serve on PORT with the COOP/COEP headers"
+	@echo "  make run           build the kernel and the disk if missing, then serve"
+	@echo "  make clean         remove the wasm kernel build and the installed kernel"
 	@echo "  make test          install, then boot the page in a headless Chrome"
 	@echo
 	@echo "  IR0=$(IR0)"
@@ -35,7 +37,7 @@ help:
 	@echo "  DISK=$(DISK)"
 	@echo "  PORT=$(PORT)"
 	@echo
-	@echo "After the kernel and the disk exist, make serve is enough."
+	@echo "make run builds whatever is missing and starts the server."
 	@echo "Shell: user ir0, password ir0. Then: ls -la    sudo id"
 
 all: install
@@ -67,6 +69,19 @@ install:
 serve: install
 	mkdir -p "$(SHARE)"
 	python3 tools/serve.py --port $(PORT) --share "$(SHARE)"
+
+# The kernel and the disk are built only when they are not already there.
+run:
+	@test -f "$(IR0)/build/wasm/ir0.wasm" || $(MAKE) kernel
+	@test -f "$(DISK)" || $(MAKE) image
+	$(MAKE) serve
+
+# The wasm kernel of this page, not the other IR0 builds in the same tree.
+clean:
+	@test -n "$(IR0)" && test "$(IR0)" != / || { echo "clean: no IR0 tree"; exit 1; }
+	rm -rf "$(IR0)/build/wasm" "$(IR0)/build/wasm-debug" "$(IR0)/build/wasm-test" \
+		"$(IR0)/build/wasm-mini" "$(IR0)/build/rust/wasm"
+	rm -f web/ir0.wasm web/ir0-debug.wasm
 
 test: install
 	node tests/terminal.mjs
