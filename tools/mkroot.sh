@@ -170,7 +170,10 @@ if [ -d "$root/usr/share/ca-certificates" ]; then
 fi
 
 # Same identity fastfetch shows on ISD. The logo is a file: the Debian
-# binary is not patched. Kernel comes from uname -v; uname -s stays Linux.
+# binary is not patched. Kernel comes from uname -v, plus "generic": the
+# kernel does not yet name the build. uname -s stays Linux.
+# The CPU line is the model name in /proc/cpuinfo. fastfetch's own CPU
+# module looks for "CPU implementer", which this kernel does not print.
 cat > "$root/etc/os-release" <<'EOF'
 NAME="ISD"
 ID=isd
@@ -213,7 +216,7 @@ cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
     {
       "type": "command",
       "key": "Kernel",
-      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3\"; else uname -sr; fi"
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 generic\"; else uname -sr; fi"
     },
     {
       "type": "command",
@@ -229,7 +232,11 @@ cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
     "shell",
     "display",
     "terminal",
-    "cpu",
+    {
+      "type": "command",
+      "key": "CPU",
+      "text": "grep '^model name' /proc/cpuinfo | /bin/busybox sed -n '1s/.*: //p'"
+    },
     "memory",
     "swap",
     "disk",

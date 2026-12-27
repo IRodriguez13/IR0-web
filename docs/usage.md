@@ -74,7 +74,9 @@ shared folder.
 
 The disk has BusyBox, `nano`, `vim`, `less`, `fastfetch`, `tree`, `file`, `htop`,
 `bc`, `curl` and Doom. `ll` is `ls -la` and `llh` is `ls -lah`. `fastfetch` uses
-the ISD logo and reads the kernel name from `uname -v`; `uname -s` stays Linux.
+the ISD logo and reads the kernel name from `uname -v`, shown as
+`IR0 0.0.1 generic`; `uname -s` stays Linux. The CPU line is the
+`model name` in `/proc/cpuinfo`.
 `SMP` says online or offline and how many vCPUs `nproc` would count.
 `Scheduling strategy` is the scheduler the kernel was built with: CFS, RR or PRIOR.
 Doom draws on the 800x600 display: choose that display, run `doom`, and use the
