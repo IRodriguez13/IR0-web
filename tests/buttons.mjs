@@ -140,14 +140,17 @@ async function test(page, url, evidence) {
 		 !document.getElementById('console').textContent.startsWith('Click Boot')`,
 		'boot text in the console');
 	await page.shell('Boot reached a shell prompt');
-	await page.shot(evidence, '11-boot-prompt.png');
+	const boot = await page.consoleText();
+	if (/ASSERT_PASS|KTM_SUITE_OK|SUITE_END|TEST_BEGIN|kernel\.ktest/.test(boot))
+		throw new Error('the default kernel printed the test suite');
+	await page.shot(evidence, '14-boot-prompt.png');
 	console.log('ok 2 - Boot showed boot text, then a shell prompt');
 
 	await page.type('ls -la\n');
 	await page.until(
 		`/drwx/.test(document.getElementById('console').textContent)`,
 		'the ls -la listing');
-	await page.shot(evidence, '12-ls-la.png');
+	await page.shot(evidence, '15-ls-la.png');
 	console.log('ok 3 - ls -la printed a listing');
 
 	await page.type('sudo id\n');
@@ -158,7 +161,7 @@ async function test(page, url, evidence) {
 	await page.until(
 		`document.getElementById('console').textContent.includes('uid=0(root)')`,
 		'sudo id as root');
-	await page.shot(evidence, '13-sudo-id.png');
+	await page.shot(evidence, '16-sudo-id.png');
 	console.log('ok 4 - sudo id raised privileges');
 
 	await page.type('echo kept-on-disk > /home/ir0/ir0-keep\n');

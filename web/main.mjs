@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The page: its bar, its console, its screen, and the workers that are the machine.
 // Options are in the URL too: ?keep=0 &empty=1 &mem=MIB &cmdline=TEXT &boot=0
+// &debug=1 loads the kernel with the boot KTM suite (make kernel-debug).
 
 import {
 	KEY, EV_KEY, EV_REL, EV_SYN, REL_X, REL_Y, REL_WHEEL,
 	BTN_LEFT, BTN_RIGHT, BTN_MIDDLE,
 } from './keymap.mjs';
 
-const KERNEL = 'ir0.wasm';
 const IMAGE = 'images/root.img';
 /* Shared with the CPU worker: two counters and a ring of typed bytes. */
 const KEY_BYTES = 4096;
@@ -230,7 +230,8 @@ async function get(path) {
 }
 
 async function load() {
-	const kernel = await get(KERNEL);
+	const kernel = await get(options.get('debug') === '1' ?
+		'ir0-debug.wasm' : 'ir0.wasm');
 	const image = await (await get(IMAGE)).arrayBuffer();
 	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', image));
 

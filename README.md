@@ -32,6 +32,7 @@ disk is `DISK=`.
 #   KWEMU=../../wasm-tools/out/jit/lib/libkwemu.a
 #   DISK=../../web-userland-work/images/busybox.img
 make kernel
+make kernel-debug   # optional: boot suite, then open ?debug=1
 make image
 
 # After that, install and serve:
@@ -43,7 +44,8 @@ make serve
 `make serve` copies `build/wasm/ir0.wasm` and the BusyBox image into `web/`
 and starts `tools/serve.py` with Cross-Origin-Opener-Policy and
 Cross-Origin-Embedder-Policy, which shared memory needs. `PORT=8080` by
-default.
+default. The shipped kernel does not run the boot KTM suite. For that
+log: `make kernel-debug`, `make serve`, then `?debug=1`.
 
 ```sh
 make test
@@ -53,7 +55,7 @@ make test
 It needs a Chrome with JSPI and 64-bit WebAssembly memory; the page says what
 is missing. Options also go in the URL: `?keep=0` does not keep changes,
 `empty=1` forgets those kept, `mem=MIB`, `cmdline=TEXT`, `boot=0` waits for
-the Boot button.
+the Boot button, `debug=1` loads the kernel with the boot KTM suite.
 
 Enabled controls:
 

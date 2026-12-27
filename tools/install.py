@@ -76,6 +76,9 @@ def main():
     (WEB / "images").mkdir(exist_ok=True)
     small = without_debug(kernel.read_bytes())
     (WEB / "ir0.wasm").write_bytes(small)
+    debug = args.ir0 / "build/wasm-debug/ir0.wasm"
+    if debug.is_file():
+        (WEB / "ir0-debug.wasm").write_bytes(without_debug(debug.read_bytes()))
     image = WEB / "images/root.img"
     if args.disk:
         shutil.copyfile(args.disk, image)

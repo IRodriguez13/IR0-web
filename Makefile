@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Local page: install the wasm kernel and the BusyBox disk, then serve.
 #
-#   make kernel     build the wasm kernel in $(IR0)
-#   make image      BusyBox + Debian sudo + user ir0
-#   make install    copy the kernel and the disk image into web/
-#   make serve      install, then serve with the COOP/COEP headers
-#   make test       install, then boot the page in a headless Chrome
+#   make kernel        quiet wasm kernel in $(IR0): no boot KTM suite
+#   make kernel-debug  the same, with the boot suite, for ?debug=1
+#   make image         BusyBox + Debian sudo + user ir0
+#   make install       copy the kernel and the disk image into web/
+#   make serve         install, then serve with the COOP/COEP headers
+#   make test          install, then boot the page in a headless Chrome
 #
 # After the kernel is built, `make serve` is enough.
 
@@ -18,7 +19,7 @@ SUDO_DEB ?= $(abspath ../../web-userland-work/debs/sudo_1.9.16p2-3+deb13u5_arm64
 PORT ?= 8080
 JOBS ?= 4
 
-.PHONY: all kernel image install serve test
+.PHONY: all kernel kernel-debug image install serve test
 
 all: install
 
@@ -26,6 +27,11 @@ kernel:
 	@test -f "$(IR0)/Makefile" || { echo "kernel: set IR0= to the IR0 tree"; exit 1; }
 	@test -f "$(KWEMU)" || { echo "kernel: set KWEMU= to libkwemu.a"; exit 1; }
 	$(MAKE) -C "$(IR0)" -j$(JOBS) wasm KWEMU="$(KWEMU)"
+
+kernel-debug:
+	@test -f "$(IR0)/Makefile" || { echo "kernel-debug: set IR0= to the IR0 tree"; exit 1; }
+	@test -f "$(KWEMU)" || { echo "kernel-debug: set KWEMU= to libkwemu.a"; exit 1; }
+	$(MAKE) -C "$(IR0)" -j$(JOBS) wasm-debug KWEMU="$(KWEMU)"
 
 image:
 	@test -f "$(BUSYBOX)" || { echo "image: set BUSYBOX= to the static busybox binary"; exit 1; }
