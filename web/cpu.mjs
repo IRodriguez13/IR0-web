@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The CPU of the machine: the imports that IR0's arch/wasm/host.h declares.
+// One CPU of the machine: the imports that IR0's arch/wasm/host.h declares.
 
-import { Disk } from './disk.mjs';
+import { diskCall, diskSize, OP_FLUSH, OP_READ, OP_WRITE } from './disk-rpc.mjs';
 import { jitImports } from './jit.mjs';
 
 const EIO = 5;
 
 let ex;			/* the exports of the kernel */
 let bytes, words;	/* its memory */
-let disk, epoch, cmdline;
+let diskRpc, epoch, cmdline, selfCpu, cpuCount;
 let taskStart, userLoop;
 let over = false;
 /*
@@ -88,19 +88,6 @@ function copyOut(at, len) {
 	return bytes.slice(Number(at), Number(at) + Number(len));
 }
 
-/* 0, or -EIO if it is not on the disk or the browser refuses it. */
-function diskDo(unit, offset, len, what) {
-	if (unit !== 0 || !disk.has(Number(offset), Number(len)))
-		return -EIO;
-	try {
-		what(Number(offset), Number(len));
-		return 0;
-	} catch (e) {
-		postMessage({ notice: `disk: ${e.message}` });
-		return -EIO;
-	}
-}
-
 const decoder = new TextDecoder('utf-8', { fatal: false });
 
 const imports = {
@@ -156,15 +143,23 @@ const imports = {
 		return BigInt(type) | (BigInt(code) << 16n) |
 			(BigInt(value >>> 0) << 32n);
 	},
-	disk_size: (unit) => BigInt(unit === 0 ? disk.size : 0),
-	disk_read: (unit, offset, buf, len) => diskDo(unit, offset, len,
-		(at, n) => bytes.set(disk.read(at, n), Number(buf))),
-	disk_write: (unit, offset, buf, len) => diskDo(unit, offset, len,
-		(at) => disk.write(at, copyOut(buf, len))),
-	disk_flush: (unit) => diskDo(unit, 0, 0, () => disk.flush()),
+	cpu_count: () => cpuCount,
+	cpu_self: () => selfCpu,
+	cpu_start: (cpu) => {
+		if (cpu <= 0 || cpu >= cpuCount)
+			return -1;
+		postMessage({ startCpu: cpu });
+		return 0;
+	},
+	disk_size: (unit) => diskSize(diskRpc, unit),
+	disk_read: (unit, offset, buf, len) =>
+		diskCall(diskRpc, null, OP_READ, unit, offset, buf, Number(len)),
+	disk_write: (unit, offset, buf, len) =>
+		diskCall(diskRpc, null, OP_WRITE, unit, offset, buf, Number(len)),
+	disk_flush: (unit) =>
+		diskCall(diskRpc, null, OP_FLUSH, unit, 0, 0, 0),
 	exit: (status) => {
 		over = true;
-		disk.close();
 		postMessage({ exit: status });
 		throw new Error('the machine is off');
 	},
@@ -172,15 +167,15 @@ const imports = {
 
 async function prepare(data) {
 	({ epoch, cmdline } = data);
+	selfCpu = data.cpu ?? 0;
+	cpuCount = data.ncpu ?? 1;
+	diskRpc = data.diskRpc;
 	keys = new Int32Array(data.keyboard);
 	keyBytes = new Uint8Array(data.keyboard, 8);
 	if (data.input) {
 		input = new Int32Array(data.input);
 		inputRecs = new Uint8Array(data.input, 8);
 	}
-	disk = await Disk.open(data.disk);
-	if (disk.notice)
-		postMessage({ notice: disk.notice });
 	bytes = new Uint8Array(data.memory.buffer);
 	words = new Int32Array(data.memory.buffer);
 	const instance = await WebAssembly.instantiate(data.module,
@@ -190,8 +185,10 @@ async function prepare(data) {
 	ex = instance.exports;
 	taskStart = WebAssembly.promising(ex.ir0_task_start);
 	userLoop = WebAssembly.promising(ex.ir0_user_loop);
-	sharedAt = ex.ir0_cpu_shared(0);
-	const fb = ex.wasm_fb_info ? Number(ex.wasm_fb_info()) : 0;
+	if (selfCpu !== 0 && ex.ir0_cpu_stack_top)
+		ex.__stack_pointer.value = ex.ir0_cpu_stack_top(selfCpu);
+	sharedAt = ex.ir0_cpu_shared(selfCpu);
+	const fb = selfCpu === 0 && ex.wasm_fb_info ? Number(ex.wasm_fb_info()) : 0;
 	let screen;
 
 	if (fb) {
@@ -205,12 +202,14 @@ async function prepare(data) {
 			bpp: info.getUint32(20, true),
 		};
 	}
-	postMessage({ shared: sharedAt, fb: screen });
+	postMessage({ shared: sharedAt, fb: screen, cpu: selfCpu });
 }
 
 onmessage = ({ data }) => {
 	if (data.start)
 		WebAssembly.promising(ex.ir0_start)().catch(fail);
+	else if (data.secondary)
+		WebAssembly.promising(ex.ir0_secondary_start)().catch(fail);
 	else
 		prepare(data).catch(fail);
 };

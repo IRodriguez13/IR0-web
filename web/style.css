@@ -33,6 +33,7 @@ a { color: #0645ad; }
 	background: #000;
 	cursor: none;
 	max-width: 100%;
+	max-height: 40vh;
 	image-rendering: pixelated;
 }
 #screen[hidden] { display: none; }

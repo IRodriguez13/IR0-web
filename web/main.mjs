@@ -2,11 +2,13 @@
 // The page: its bar, its console, its screen, and the workers that are the machine.
 // Options are in the URL too: ?keep=0 &empty=1 &mem=MIB &cmdline=TEXT &boot=0
 // &debug=1 loads the kernel with the boot KTM suite (make kernel-debug).
+// &cpus=N starts that many CPUs.
 
 import {
 	KEY, EV_KEY, EV_REL, EV_SYN, REL_X, REL_Y, REL_WHEEL,
 	BTN_LEFT, BTN_RIGHT, BTN_MIDDLE,
 } from './keymap.mjs';
+import { RPC_BYTES } from './disk-rpc.mjs';
 
 const IMAGE = 'images/root.img';
 /* Shared with the CPU worker: two counters and a ring of typed bytes. */
@@ -19,11 +21,12 @@ const WASM_PAGE = 65536;
 const MAX_PAGES = 262144n;
 const MEM_MIB = { least: 64, usual: 256, most: 2048 };
 const MAX_CONSOLE_CHARS = 1 << 20;
+const MAX_CPUS = 8;
 
 const $ = (id) => document.getElementById(id);
 const options = new URLSearchParams(location.search);
 
-let machine = null;	/* { cpu, timer } while it is on */
+let machine = null;	/* workers while it is on */
 let files = null;	/* the kernel and the disk, once loaded */
 
 function status(text) {
@@ -33,53 +36,6 @@ function status(text) {
 /* A terminal's text without what only a terminal understands. */
 function plain(text) {
 	return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]|\r/g, '');
-}
-
-/* Bytes a terminal would send for this key, or nothing. */
-function keyBytes(e) {
-	if (e.ctrlKey && e.key.length === 1) {
-		const c = e.key.toLowerCase().charCodeAt(0);
-		if (c >= 97 && c <= 122)
-			return [c - 96];
-	}
-	if (e.key === 'Enter')
-		return [13];
-	if (e.key === 'Backspace')
-		return [127];
-	if (e.key === 'Tab')
-		return [9];
-	if (e.key === 'Escape')
-		return [27];
-	if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
-		return [e.key.charCodeAt(0)];
-	return null;
-}
-
-function typed(e) {
-	const bytes = keyBytes(e);
-
-	if (!bytes || !machine?.keyboard)
-		return;
-	if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' ||
-			 e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON'))
-		return;
-	e.preventDefault();
-	const i32 = machine.keyboard.i32;
-	const ring = machine.keyboard.bytes;
-
-	for (const b of bytes) {
-		const wrote = Atomics.load(i32, 0);
-		const read = Atomics.load(i32, 1);
-
-		if (wrote - read >= ring.length)
-			break;
-		ring[wrote % ring.length] = b;
-		Atomics.store(i32, 0, wrote + 1);
-	}
-	if (machine.sharedWords) {
-		Atomics.store(machine.sharedWords, machine.sharedIndex, 1);
-		Atomics.notify(machine.sharedWords, machine.sharedIndex);
-	}
 }
 
 function queueInput(type, code, value) {
@@ -103,10 +59,14 @@ function queueInput(type, code, value) {
 	recs[at + 6] = (value >> 16) & 0xff;
 	recs[at + 7] = (value >> 24) & 0xff;
 	Atomics.store(i32, 0, wrote + 1);
-	if (machine.sharedWords) {
-		Atomics.store(machine.sharedWords, machine.sharedIndex, 1);
-		Atomics.notify(machine.sharedWords, machine.sharedIndex);
-	}
+	wake();
+}
+
+function wake() {
+	if (!machine?.sharedWords)
+		return;
+	Atomics.store(machine.sharedWords, machine.sharedIndex, 1);
+	Atomics.notify(machine.sharedWords, machine.sharedIndex);
 }
 
 function keyHeld(e, down) {
@@ -190,14 +150,16 @@ function print(text) {
 function turnOff() {
 	if (machine?.frame)
 		cancelAnimationFrame(machine.frame);
-	machine?.cpu.terminate();
-	machine?.timer.terminate();
+	machine?.cpus.forEach((w) => w.terminate());
+	machine?.timers.forEach((w) => w.terminate());
+	machine?.disk.terminate();
 	machine = null;
+	$('screen').hidden = true;
 	$('boot').disabled = false;
 	$('reboot').disabled = true;
 }
 
-/* The ended CPU worker may still hold the OPFS disk handle. */
+/* The ended disk worker may still hold the OPFS disk handle. */
 function afterStop() {
 	return new Promise((resolve) => setTimeout(resolve, 300));
 }
@@ -248,8 +210,31 @@ function memorySize() {
 	return Math.min(Math.max(asked, MEM_MIB.least), MEM_MIB.most);
 }
 
+function cpuCount() {
+	const asked = parseInt($('cpus').value, 10) || 1;
+
+	return Math.min(Math.max(asked, 1), MAX_CPUS);
+}
+
+function ready(worker) {
+	return new Promise((resolve, reject) => {
+		const on = ({ data }) => {
+			if (data.error) {
+				worker.removeEventListener('message', on);
+				reject(new Error(data.error));
+			} else if (data.shared !== undefined || data.ready) {
+				worker.removeEventListener('message', on);
+				resolve(data);
+			}
+		};
+
+		worker.addEventListener('message', on);
+	});
+}
+
 async function boot(forget = false) {
 	const keep = $('keep').checked;
+	const ncpu = cpuCount();
 
 	turnOff();
 	$('boot').disabled = true;
@@ -267,13 +252,17 @@ async function boot(forget = false) {
 		maximum: MAX_PAGES,
 		shared: true,
 	});
-	const cpu = new Worker('cpu.mjs', { type: 'module' });
-	const timer = new Worker('timer.js');
+	const disk = new Worker('disk-worker.mjs', { type: 'module' });
+	const cpus = Array.from({ length: ncpu },
+		() => new Worker('cpu.mjs', { type: 'module' }));
+	const timers = Array.from({ length: ncpu },
+		() => new Worker('timer.js'));
 	const keyboardBuf = new SharedArrayBuffer(8 + KEY_BYTES);
 	const inputBuf = new SharedArrayBuffer(8 + INPUT_BYTES);
+	const diskRpc = new SharedArrayBuffer(RPC_BYTES);
 	// What performance.now() counts from differs between workers.
 	const epoch = performance.timeOrigin;
-	const mine = { cpu, timer, memory,
+	const mine = { disk, cpus, timers, memory, ncpu,
 		keyboard: { i32: new Int32Array(keyboardBuf, 0, 2),
 			bytes: new Uint8Array(keyboardBuf, 8) },
 		input: { i32: new Int32Array(inputBuf, 0, 2),
@@ -282,53 +271,85 @@ async function boot(forget = false) {
 
 	machine = mine;
 	$('reboot').disabled = false;
-	for (const w of [cpu, timer]) {
+	for (const w of [disk, ...cpus, ...timers]) {
 		w.onerror = (e) => machine === mine &&
 			stopped(`The machine failed: ${e.message}`);
 	}
-	cpu.onmessage = ({ data }) => {
-		if (machine !== mine)
-			return;
-		if (data.shared !== undefined) {
-			mine.sharedWords = new Int32Array(memory.buffer);
-			mine.sharedIndex = Number(data.shared) / 4;
-			timer.postMessage({ memory, shared: data.shared, epoch });
-			if (data.fb) {
-				/* Keep the canvas hidden: this step is the serial session,
-				 * like the reference page. Boot text stays in the console. */
-				mine.fb = data.fb;
-			}
-		}
-		else if (data.console !== undefined)
-			print(data.console);
-		else if (data.notice !== undefined)
-			print(`[page] ${data.notice}\n`);
-		else if (data.exit !== undefined)
-			stopped(data.exit === 0 ? 'The machine is off.' :
-				'The kernel stopped: the console says why.');
-		else
-			stopped(`The machine failed: ${data.error}`);
-	};
-	timer.onmessage = () => cpu.postMessage({ start: true });
-	cpu.postMessage({
-		module: files.module,
-		memory,
-		epoch,
-		cmdline: options.get('cmdline') ?? 'root=/dev/vda',
+	const diskReady = ready(disk);
+	disk.postMessage({
+		memory, rpc: diskRpc,
 		disk: { image: files.image, id: files.id, keep,
 			forget: forget || $('empty').checked },
-		keyboard: keyboardBuf,
-		input: inputBuf,
 	});
-	status(`Running on 1 CPU, changes ${keep ? 'kept in this browser' :
-		'lost when it stops'}. No network.`);
+	await diskReady;
+	disk.onmessage = ({ data }) => {
+		if (machine !== mine)
+			return;
+		if (data.notice !== undefined)
+			print(`[page] ${data.notice}\n`);
+		else if (data.error)
+			stopped(`The machine failed: ${data.error}`);
+	};
+	const prepared = cpus.map((cpu, i) => {
+		const wait = ready(cpu);
+
+		cpu.postMessage({
+			module: files.module,
+			memory,
+			epoch,
+			cpu: i,
+			ncpu,
+			cmdline: options.get('cmdline') ?? 'root=/dev/vda',
+			diskRpc,
+			keyboard: keyboardBuf,
+			input: inputBuf,
+		});
+		return wait;
+	});
+	const started = await Promise.all(prepared);
+	if (machine !== mine)
+		return;
+	for (let i = 0; i < ncpu; i++) {
+		const cpu = cpus[i];
+		const timer = timers[i];
+		const shared = started[i].shared;
+
+		if (i === 0) {
+			mine.sharedWords = new Int32Array(memory.buffer);
+			mine.sharedIndex = Number(shared) / 4;
+			if (started[i].fb && $('display').value) {
+				mine.fb = started[i].fb;
+				$('screen').hidden = false;
+				blit();
+			}
+		}
+		cpu.onmessage = ({ data }) => {
+			if (machine !== mine)
+				return;
+			if (data.startCpu !== undefined) {
+				cpus[data.startCpu]?.postMessage({ secondary: true });
+			} else if (data.console !== undefined)
+				print(data.console);
+			else if (data.notice !== undefined)
+				print(`[page] ${data.notice}\n`);
+			else if (data.exit !== undefined)
+				stopped(data.exit === 0 ? 'The machine is off.' :
+					'The kernel stopped: the console says why.');
+			else if (data.error)
+				stopped(`The machine failed: ${data.error}`);
+		};
+		if (i === 0)
+			timer.onmessage = () => cpu.postMessage({ start: true });
+		timer.postMessage({ memory, shared, epoch });
+	}
+	status(`Running on ${ncpu} CPU${ncpu === 1 ? '' : 's'}, changes ${keep ?
+		'kept in this browser' : 'lost when it stops'}. No network.`);
 }
 
 function start(forget) {
 	boot(forget).catch((e) => stopped(`Cannot boot: ${e.message}`));
 }
 
-window.addEventListener('keydown', typed);
 window.addEventListener('keydown', (e) => keyHeld(e, true));
 window.addEventListener('keyup', (e) => keyHeld(e, false));
 $('screen').addEventListener('mousemove', onPointer);
@@ -349,5 +370,7 @@ $('reset').addEventListener('click', () => start(true));
 if (options.has('keep'))
 	$('keep').checked = options.get('keep') !== '0';
 $('empty').checked = options.get('empty') === '1';
+if (options.has('cpus'))
+	$('cpus').value = options.get('cpus');
 if (options.get('boot') !== '0')
 	start();
