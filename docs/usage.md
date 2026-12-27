@@ -1,0 +1,77 @@
+# Using the local page
+
+The page boots IR0 in a browser tab. `make help` lists the targets and the
+paths this checkout resolved.
+
+## What has to be beside this repo
+
+| Variable | Default, if that path exists |
+|---|---|
+| `IR0` | `../IR0`, or `../../IR0` from a worktree |
+| `KWEMU` | `../wasm-tools/out/jit/lib/libkwemu.a` |
+| `DISK` | `../web-userland-work/images/busybox.img` |
+| `BUSYBOX` | the static BusyBox binary used to build that disk |
+| `DEB_CACHE` | extracted Debian arm64 packages for the disk |
+| `SUDO_DEB` | the Debian `sudo` package |
+| `PORT` | `8080` |
+| `SHARE` | host folder offered by Share |
+
+Override any of them on the `make` line. The kernel tree needs the `wasm`
+target, which is on IR0 `dev`.
+
+## Build and serve
+
+```sh
+make kernel
+make image
+make serve
+```
+
+Then open `http://127.0.0.1:8080/?boot=0` and press Boot. The shell user is
+`ir0`, password `ir0`. `ls -la` and `sudo id` should work.
+
+`make serve` copies `build/wasm/ir0.wasm` and the disk into `web/` and starts
+`tools/serve.py`. That server sends the Cross-Origin-Opener-Policy and
+Cross-Origin-Embedder-Policy headers shared memory needs. `web/*.wasm` and
+`web/images/` are not committed.
+
+The quiet kernel does not run the boot KTM suite. For that log:
+
+```sh
+make kernel-debug
+make serve
+```
+
+and open the page with `?debug=1`.
+
+## Test
+
+```sh
+make test
+make test EVIDENCE=/path/to/dir
+```
+
+`make test` boots the page in a headless Chrome. It checks the bar, one key
+at a time, CPUs 1 to 8, the 800x600 framebuffer, the network link, and the
+shared folder.
+
+## The bar
+
+- **Boot**, **Reboot**, and **Reset**.
+- **CPUs**, from 1 to 8.
+- **Keep changes in this browser** stores writes in OPFS.
+- **Start from an empty disk** ignores those kept changes on the next boot.
+- **Display** is the serial console, or the 800x600 framebuffer.
+- **Share a folder** mounts a host folder at `/mnt/host`. Read-only refuses
+  guest writes.
+- **Network** gives the guest an Ethernet link.
+- **GL** stays off. This kernel has no OpenGL.
+
+The console still shows the boot log before the prompt. systemd and a
+desktop are not offered.
+
+## Browser
+
+Chrome with JSPI and 64-bit WebAssembly memory. The page says what is
+missing. Other URL options: `keep=0`, `empty=1`, `mem=MIB`, `cmdline=TEXT`,
+`boot=0`, `debug=1`.
