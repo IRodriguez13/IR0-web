@@ -239,7 +239,7 @@ function stopped(why) {
 /* What this browser lacks, or nothing. */
 function missing() {
 	if (!globalThis.crossOriginIsolated)
-		return 'shared memory: the server must send the COOP and COEP headers';
+		return 'shared memory: this page is not cross-origin isolated';
 	if (!('Suspending' in WebAssembly))
 		return 'JSPI, WebAssembly\'s stack switching: try a current Chrome';
 	try {
@@ -323,8 +323,9 @@ async function boot(forget = false) {
 		maximum: MAX_PAGES,
 		shared: true,
 	});
-	const wantShare = Boolean(shareHandle) || options.get('share') === '1' ||
-		$('share').dataset.on === '1';
+	const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+	const wantShare = Boolean(shareHandle) ||
+		(local && (options.get('share') === '1' || $('share').dataset.on === '1'));
 	const wantNet = $('network').checked || options.get('network') === '1';
 	const disk = new Worker('disk-worker.mjs', { type: 'module' });
 	const share = wantShare ? new Worker('share-worker.mjs', { type: 'module' }) : null;
@@ -468,7 +469,9 @@ publishSize();
 $('share').addEventListener('click', async () => {
 	try {
 		if (window.showDirectoryPicker) {
-			shareHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+			shareHandle = await window.showDirectoryPicker({
+				mode: $('share-ro').checked ? 'read' : 'readwrite',
+			});
 			$('share').dataset.on = '1';
 			status('Folder chosen. Boot to mount it at /mnt/host.');
 			return;
@@ -477,10 +480,15 @@ $('share').addEventListener('click', async () => {
 		if (e && e.name === 'AbortError')
 			return;
 	}
-	$('share').dataset.on = '1';
-	status('This browser cannot pick a folder; the local server share will be used.');
+	if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+		$('share').dataset.on = '1';
+		status('This browser cannot pick a folder; the local server share will be used.');
+		return;
+	}
+	status('This browser cannot pick a folder.');
 });
-if (options.get('share') === '1')
+if ((location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+		options.get('share') === '1')
 	$('share').dataset.on = '1';
 if (options.get('share_ro') === '1')
 	$('share-ro').checked = true;
@@ -491,5 +499,7 @@ if (options.has('keep'))
 $('empty').checked = options.get('empty') === '1';
 if (options.has('cpus'))
 	$('cpus').value = options.get('cpus');
-if (options.get('boot') !== '0')
+if (options.get('boot') !== '0' && globalThis.crossOriginIsolated)
 	start();
+else if (options.get('boot') !== '0')
+	status('Starting shared memory...');

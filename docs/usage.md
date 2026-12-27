@@ -92,3 +92,9 @@ limit on each read and write. Do not publish this server.
 Chrome with JSPI and 64-bit WebAssembly memory. The page says what is
 missing. Other URL options: `keep=0`, `empty=1`, `mem=MIB`, `cmdline=TEXT`,
 `boot=0`, `debug=1`.
+
+A static host, including GitHub Pages, does not send the headers shared
+memory needs. `coi.js` adds them with a service worker and reloads once.
+The published page is only the files in `web/`. Do not publish `serve.py`.
+`?share=1` uses the local server share, and only on localhost. A shared
+folder starts read-only.

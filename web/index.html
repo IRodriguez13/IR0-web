@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>IR0 on the web</title>
+<script src="coi.js"></script>
 <link rel="stylesheet" href="style.css">
 <header>
 	<p><b>IR0</b>, a kernel <a href="https://github.com/IRodriguez13/IR0">written from scratch</a>, compiled to WebAssembly. Everything runs in this tab. Booted to a shell with sudo. <span id="status" role="status"></span></p>
@@ -18,7 +19,7 @@
 		<label><input id="gl" type="checkbox" disabled title="This wasm kernel has no OpenGL"> GL</label>
 		<button id="share" type="button" title="Pick a host folder to mount at /mnt/host">Share a folder...</button>
 		<label>at <input id="share-path" value="/mnt/host" title="Where the guest mounts the shared folder"></label>
-		<label><input id="share-ro" type="checkbox" title="Refuse guest writes to the shared folder"> read-only</label>
+		<label><input id="share-ro" type="checkbox" checked title="Refuse guest writes to the shared folder"> read-only</label>
 		<label>Network <input id="network" type="checkbox" title="Give the guest an Ethernet link"></label>
 		<button id="boot" type="submit">Boot</button>
 		<button id="reboot" type="button" disabled title="Boots the same disk again">Reboot</button>
