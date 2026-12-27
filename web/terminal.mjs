@@ -11,11 +11,13 @@ export class Terminal {
 
 	reset() {
 		this.lines = [''];
+		this.paint = [[]];
 		this.row = 0;
 		this.col = 0;
 		this.pending = '';
 		this.saved = null;
 		this.savedCursor = null;
+		this.color = '';
 	}
 
 	write(text) {
@@ -44,6 +46,26 @@ export class Terminal {
 		return this.lines.join('\n');
 	}
 
+	/* Colored runs for the page. text() stays plain, which the tests read. */
+	html() {
+		const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+		return this.lines.map((line, r) => {
+			const paint = this.paint[r] || [];
+			let out = '';
+			let i = 0;
+			while (i < line.length) {
+				const color = paint[i] || '';
+				let j = i + 1;
+				while (j < line.length && (paint[j] || '') === color)
+					j++;
+				const piece = esc(line.slice(i, j));
+				out += color ? `<span style="color:${color}">${piece}</span>` : piece;
+				i = j;
+			}
+			return out;
+		}).join('\n');
+	}
+
 	put(ch) {
 		if (ch === '\n') {
 			this.row++;
@@ -68,9 +90,16 @@ export class Terminal {
 			return;
 		this.grow();
 		let line = this.lines[this.row];
-		if (this.col > line.length)
-			line += ' '.repeat(this.col - line.length);
+		let paint = this.paint[this.row] || [];
+		while (paint.length < this.col)
+			paint.push('');
+		while (line.length < this.col)
+			line += ' ';
 		this.lines[this.row] = line.slice(0, this.col) + ch + line.slice(this.col + 1);
+		paint = paint.slice(0, this.col);
+		paint.push(this.color);
+		const rest = (this.paint[this.row] || []).slice(this.col + 1);
+		this.paint[this.row] = paint.concat(rest);
 		this.col++;
 	}
 
@@ -124,6 +153,8 @@ export class Terminal {
 		} else if (final === 'F') {
 			this.row = Math.max(0, this.row - (n || 1));
 			this.col = 0;
+		} else if (final === 'm') {
+			this.sgr(args.length ? args : [0]);
 		} else if (final === 's') {
 			this.savedCursor = { row: this.row, col: this.col };
 		} else if (final === 'u' && this.savedCursor) {
@@ -136,8 +167,9 @@ export class Terminal {
 	alternate(on) {
 		if (on) {
 			if (!this.saved)
-				this.saved = { lines: this.lines, row: this.row, col: this.col };
+				this.saved = { lines: this.lines, paint: this.paint, row: this.row, col: this.col };
 			this.lines = [''];
+			this.paint = [[]];
 			this.row = 0;
 			this.col = 0;
 			return;
@@ -145,6 +177,7 @@ export class Terminal {
 		if (!this.saved)
 			return;
 		this.lines = this.saved.lines;
+		this.paint = this.saved.paint;
 		this.row = this.saved.row;
 		this.col = this.saved.col;
 		this.saved = null;
@@ -154,34 +187,46 @@ export class Terminal {
 		this.grow();
 		if (mode === 2 || mode === 3) {
 			this.lines = [''];
+			this.paint = [[]];
 			this.row = 0;
 			this.col = 0;
 			return;
 		}
 		if (mode === 1) {
-			for (let r = 0; r < this.row; r++)
+			for (let r = 0; r < this.row; r++) {
 				this.lines[r] = '';
+				this.paint[r] = [];
+			}
 			this.lines[this.row] = ' '.repeat(this.col) + this.lines[this.row].slice(this.col);
+			this.paint[this.row] = Array(this.col).fill('').concat((this.paint[this.row] || []).slice(this.col));
 			return;
 		}
 		this.eraseLine(0);
 		this.lines.length = this.row + 1;
+		this.paint.length = this.row + 1;
 	}
 
 	eraseLine(mode) {
 		this.grow();
 		const line = this.lines[this.row];
-		if (mode === 1)
+		const paint = this.paint[this.row] || [];
+		if (mode === 1) {
 			this.lines[this.row] = ' '.repeat(Math.min(this.col, line.length)) + line.slice(this.col);
-		else if (mode === 2)
+			this.paint[this.row] = Array(Math.min(this.col, paint.length)).fill('').concat(paint.slice(this.col));
+		} else if (mode === 2) {
 			this.lines[this.row] = '';
-		else
+			this.paint[this.row] = [];
+		} else {
 			this.lines[this.row] = line.slice(0, this.col);
+			this.paint[this.row] = paint.slice(0, this.col);
+		}
 	}
 
 	grow() {
 		while (this.lines.length <= this.row)
 			this.lines.push('');
+		while (this.paint.length <= this.row)
+			this.paint.push([]);
 	}
 
 	trim() {
@@ -189,8 +234,45 @@ export class Terminal {
 			return;
 		const drop = this.lines.length - MAX_LINES;
 		this.lines.splice(0, drop);
+		this.paint.splice(0, drop);
 		this.row = Math.max(0, this.row - drop);
 	}
+
+	sgr(args) {
+		const basic = ['#1c1c1c', '#c44545', '#3d9a4a', '#c4a035', '#3b78c4', '#a15bb5', '#2a9a9a', '#d0d4dc'];
+		const bright = ['#6b7280', '#e06c75', '#7dcea0', '#e6c07b', '#6cb6ff', '#d2a8ff', '#56d4dd', '#ffffff'];
+		for (let i = 0; i < args.length; i++) {
+			const n = args[i];
+			if (n === 0 || n === 39)
+				this.color = '';
+			else if (n >= 30 && n <= 37)
+				this.color = basic[n - 30];
+			else if (n >= 90 && n <= 97)
+				this.color = bright[n - 90];
+			else if (n === 38 && args[i + 1] === 5) {
+				this.color = indexed(args[i + 2] || 0);
+				i += 2;
+			} else if (n === 38 && args[i + 1] === 2) {
+				const r = args[i + 2] || 0, g = args[i + 3] || 0, b = args[i + 4] || 0;
+				this.color = `rgb(${r},${g},${b})`;
+				i += 4;
+			}
+		}
+	}
+}
+
+function indexed(n) {
+	const basic = ['#1c1c1c', '#c44545', '#3d9a4a', '#c4a035', '#3b78c4', '#a15bb5', '#2a9a9a', '#d0d4dc',
+		'#6b7280', '#e06c75', '#7dcea0', '#e6c07b', '#6cb6ff', '#d2a8ff', '#56d4dd', '#ffffff'];
+	if (n < 16)
+		return basic[n];
+	if (n >= 232) {
+		const v = 8 + (n - 232) * 10;
+		return `rgb(${v},${v},${v})`;
+	}
+	const c = n - 16;
+	const step = (x) => x ? 55 + x * 40 : 0;
+	return `rgb(${step(Math.floor(c / 36))},${step(Math.floor(c / 6) % 6)},${step(c % 6)})`;
 }
 
 function readEscape(data, at) {

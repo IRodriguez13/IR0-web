@@ -1,3 +1,6 @@
 __pycache__/
 /web/*.wasm
 /web/images/
+/doom-aarch64
+/doom1.wad
+/busybox.img

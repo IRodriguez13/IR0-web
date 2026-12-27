@@ -77,6 +77,41 @@ extract "$(finddeb 'vim-tiny_*.deb')"
 extract "$(finddeb 'less_*.deb')"
 extract "$(finddeb 'libyyjson0_*.deb')"
 extract "$(finddeb 'fastfetch_*.deb')"
+extract "$(finddeb 'tree_*.deb')"
+extract "$(finddeb 'libreadline8t64_*.deb')"
+extract "$(finddeb 'bc_*.deb')"
+extract "$(finddeb 'htop_*.deb')"
+extract "$(finddeb 'libmagic1t64_*.deb')"
+extract "$(finddeb 'libmagic-mgc_*.deb')"
+extract "$(finddeb 'file_*.deb')"
+extract "$(finddeb 'libcurl4t64_*.deb')"
+extract "$(finddeb 'curl_*.deb')"
+extract "$(finddeb 'ca-certificates_*.deb')"
+extract "$(finddeb 'libbz2-1.0_*.deb')"
+extract "$(finddeb 'liblzma5_*.deb')"
+extract "$(finddeb 'libbrotli1_*.deb')"
+extract "$(finddeb 'libgssapi-krb5-2_*.deb')"
+extract "$(finddeb 'libidn2-0_*.deb')"
+extract "$(finddeb 'libldap2_*.deb')"
+extract "$(finddeb 'libnghttp2-14_*.deb')"
+extract "$(finddeb 'libnghttp3-9_*.deb')"
+extract "$(finddeb 'libpsl5t64_*.deb')"
+extract "$(finddeb 'librtmp1_*.deb')"
+extract "$(finddeb 'libssh2-1t64_*.deb')"
+extract "$(finddeb 'libk5crypto3_*.deb')"
+extract "$(finddeb 'libkrb5-3_*.deb')"
+extract "$(finddeb 'libkrb5support0_*.deb')"
+extract "$(finddeb 'libsasl2-2_*.deb')"
+extract "$(finddeb 'libgnutls30t64_*.deb')"
+extract "$(finddeb 'libunistring5_*.deb')"
+extract "$(finddeb 'libp11-kit0_*.deb')"
+extract "$(finddeb 'libtasn1-6_*.deb')"
+extract "$(finddeb 'libhogweed6t64_*.deb')"
+extract "$(finddeb 'libnettle8t64_*.deb')"
+extract "$(finddeb 'libffi8_*.deb')"
+extract "$(finddeb 'libkeyutils1_*.deb')"
+extract "$(finddeb 'libcom-err2_*.deb')"
+extract "$(finddeb 'libgmp10_*.deb')"
 # Debian pam_limits.so, which sudo's PAM stack loads, needs libsystemd.so.0.
 extract "$(finddeb 'libsystemd0_*.deb')"
 # libcap-ng may live next to the other debs, not in CACHE
@@ -121,33 +156,91 @@ export HOME=${HOME:-/home/ir0}
 export USER=${USER:-ir0}
 export PS1='\h:\w\$ '
 export TERM=linux
+alias ll='ls -la'
+alias llh='ls -lah'
 EOF
 cp "$root/etc/profile" "$root/home/ir0/.profile"
 
-# Image configuration, not a package patch. Kernel comes from uname -v,
-# where IR0 puts its name; uname -s stays Linux for the ABI.
+# The certificate bundle is normally made by the package's postinst.
+# Extracting the package does not run that script.
+if [ -d "$root/usr/share/ca-certificates" ]; then
+	mkdir -p "$root/etc/ssl/certs"
+	find "$root/usr/share/ca-certificates" -name '*.crt' -print | sort |
+		while read -r cert; do cat "$cert"; done > "$root/etc/ssl/certs/ca-certificates.crt"
+fi
+
+# Same identity fastfetch shows on ISD. The logo is a file: the Debian
+# binary is not patched. Kernel comes from uname -v; uname -s stays Linux.
+cat > "$root/etc/os-release" <<'EOF'
+NAME="ISD"
+ID=isd
+PRETTY_NAME="ISD 0.1 — IR0 Software Distribution"
+VERSION_ID="0.1"
+EOF
 mkdir -p "$root/etc/xdg/fastfetch"
+cat > "$root/etc/xdg/fastfetch/logo.txt" <<'EOF'
+                                                    $2*
+    $1=+==+*+-.         .:*#%%%##*=:.           $2.
+   $1.%=*@@@@@@@%#+:..-*@@@%*+=+***%%*-
+       $1=%%@@@@@@@@@@@@#-          =%@#.
+         $1:=#%@@@@@@@@+             :#@*           $2.
+            $1:+*%@@@@@#-             =@@=
+               $1.:*@@@@@@%+:         -@@#.
+                  $1=@%**#@@@@%*-.    #@@@%-
+                  $1:#%*...-+#%@@@@@#%@@@@@@@#+:
+                   $1.-+#+:.. ..+%@@@@@@@@@@@@@@@#=.
+                      $1:=++++*####*==*##%@@@@@@@@@%=-
+  $2.                           .       $1...-=+*%@@%#+-
+      $2*                       .
+EOF
 cat > "$root/etc/xdg/fastfetch/config.jsonc" <<'EOF'
 {
+  "logo": {
+    "type": "file",
+    "source": "/etc/xdg/fastfetch/logo.txt",
+    "color": { "1": "white", "2": "black" },
+    "padding": { "right": 3 }
+  },
   "modules": [
     "title",
     "separator",
-    "os",
+    {
+      "type": "os",
+      "key": "OS",
+      "format": "{name} {version-id} - IR0 Software Distribution {arch}"
+    },
+    "host",
     {
       "type": "command",
       "key": "Kernel",
-      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3\"; else uname -sr; fi"
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 $4 $5\"; else uname -sr; fi"
     },
     "uptime",
     "shell",
+    "display",
+    "terminal",
     "cpu",
     "memory",
+    "swap",
     "disk",
+    "locale",
     "break",
     "colors"
   ]
 }
 EOF
+
+# IR0's own Doom port, built for this disk. The WAD is the shareware release.
+# These two files are local and are not committed.
+here=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+[ -n "${DOOM:-}" ] || DOOM=$here/doom-aarch64
+[ -n "${DOOM_WAD:-}" ] || DOOM_WAD=$here/doom1.wad
+if [ -f "$DOOM" ] && [ -f "$DOOM_WAD" ]; then
+	mkdir -p "$root/usr/share/doom" "$root/usr/bin"
+	cp "$DOOM" "$root/usr/bin/doom"
+	chmod 755 "$root/usr/bin/doom"
+	cp "$DOOM_WAD" "$root/usr/share/doom/doom1.wad"
+fi
 
 # Local sudoers drop-in: this guest has a serial tty, and sudo's use_pty
 # would move the password prompt onto a pts that the page does not type into.
@@ -187,8 +280,8 @@ cat > "$root/etc/inittab" <<'EOF'
 ::sysinit:/bin/mount -t devpts devpts /dev/pts
 ::sysinit:/bin/hostname -F /etc/hostname
 ::sysinit:/bin/mount -t 9p ir0share /mnt/host
-::sysinit:/bin/chown root:tty /dev/ttyS0 /dev/console /dev/tty
-::sysinit:/bin/chmod 660 /dev/ttyS0 /dev/console /dev/tty
+::sysinit:/bin/chown root:tty /dev/ttyS0 /dev/console /dev/tty /dev/fb0 /dev/events0
+::sysinit:/bin/chmod 660 /dev/ttyS0 /dev/console /dev/tty /dev/fb0 /dev/events0
 ::respawn:/bin/cttyhack /bin/login -f ir0
 ::ctrlaltdel:/bin/reboot
 ::shutdown:/bin/umount -a -r
@@ -207,11 +300,17 @@ unshare --map-root-user --map-auto -- sh -eu -c '
 	ln -sfn ../usr/bin/vim.tiny "$root/bin/vim"
 	ln -sfn ../usr/bin/less "$root/bin/less"
 	ln -sfn ../usr/bin/fastfetch "$root/bin/fastfetch"
+	ln -sfn ../usr/bin/tree "$root/bin/tree"
+	ln -sfn ../usr/bin/file "$root/bin/file"
+	ln -sfn ../usr/bin/htop "$root/bin/htop"
+	ln -sfn ../usr/bin/bc "$root/bin/bc"
+	ln -sfn ../usr/bin/curl "$root/bin/curl"
+	[ -x "$root/usr/bin/doom" ] && ln -sfn ../usr/bin/doom "$root/bin/doom"
 	chown root:shadow "$root/usr/sbin/unix_chkpwd"
 	chmod 2755 "$root/usr/sbin/unix_chkpwd"
 	chmod 0440 "$root/etc/sudoers" "$root/etc/sudoers.d/ir0"
 	chmod 600 "$root/etc/shadow"
 	rm -f "$out"
-	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 98304
+	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 163840
 ' sh "$root" "$out"
 echo "$out $(wc -c < "$out") bytes"

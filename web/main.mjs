@@ -183,7 +183,8 @@ function print(text) {
 	const view = $('console');
 	const line = parseFloat(getComputedStyle(view).lineHeight) || 26;
 
-	$('console-text').textContent = terminal.write(text);
+	terminal.write(text);
+	$('console-text').innerHTML = terminal.html();
 	placeCursor();
 	/* A full-screen program moves the cursor; keep that line in view. */
 	const top = terminal.row * line;
