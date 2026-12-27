@@ -242,13 +242,20 @@ if [ -f "$DOOM" ] && [ -f "$DOOM_WAD" ]; then
 	cp "$DOOM_WAD" "$root/usr/share/doom/doom1.wad"
 fi
 
-# Local sudoers drop-in: this guest has a serial tty, and sudo's use_pty
-# would move the password prompt onto a pts that the page does not type into.
+# Image sudoers, not a package patch. The demo user may run only id, and
+# ping with a single probe. A root shell, and every other command, is refused.
+# !use_pty: this guest has a serial tty, and the password prompt has to stay
+# on the console the page types into.
 mkdir -p "$root/etc/sudoers.d"
-cat > "$root/etc/sudoers.d/ir0" <<'EOF'
+cat > "$root/etc/sudoers" <<'EOF'
+Defaults	env_reset
+Defaults	secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Defaults	!use_pty
+root	ALL=(ALL:ALL) ALL
+ir0	ALL=(root) /bin/id, /usr/bin/id, /bin/ping -c 1 *, /usr/bin/ping -c 1 *
 EOF
-chmod 0440 "$root/etc/sudoers.d/ir0"
+chmod 0440 "$root/etc/sudoers"
+rm -f "$root/etc/sudoers.d/ir0"
 
 # Debian PAM stacks that libpam-runtime would install.
 cat > "$root/etc/pam.d/common-auth" <<'EOF'
@@ -308,7 +315,7 @@ unshare --map-root-user --map-auto -- sh -eu -c '
 	[ -x "$root/usr/bin/doom" ] && ln -sfn ../usr/bin/doom "$root/bin/doom"
 	chown root:shadow "$root/usr/sbin/unix_chkpwd"
 	chmod 2755 "$root/usr/sbin/unix_chkpwd"
-	chmod 0440 "$root/etc/sudoers" "$root/etc/sudoers.d/ir0"
+	chmod 0440 "$root/etc/sudoers"
 	chmod 600 "$root/etc/shadow"
 	rm -f "$out"
 	mke2fs -q -F -t ext2 -b 1024 -d "$root" "$out" 163840

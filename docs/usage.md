@@ -30,7 +30,8 @@ the BusyBox disk if that image is missing, then serves the page. The separate
 steps are still there: `make kernel`, `make image`, `make serve`.
 
 Then open `http://127.0.0.1:8080/?boot=0` and press Boot. The shell user is
-`ir0`, password `ir0`. `ls -la` and `sudo id` should work.
+`ir0`, password `ir0`. `ls -la` and `sudo id` should work. `sudo` only runs
+`id`, and `ping -c 1` with one address. It does not give a root shell.
 
 `make serve` copies `build/wasm/ir0.wasm` and the disk into `web/` and starts
 `tools/serve.py`. `make clean` removes the wasm kernel build and the kernel

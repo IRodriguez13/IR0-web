@@ -7,7 +7,8 @@ demo: a light bar of controls, and a dark console that shows the boot log
 until the prompt.
 
 **Status: in development.** The page boots the kernel, autologin starts a
-shell as `ir0`, and `sudo` can raise privileges (password `ir0`). The disk
+shell as `ir0`. `sudo` asks for the password `ir0` and only runs `id`, or
+`ping -c 1` with one address. It does not give a root shell. The disk
 has `nano`, `vim`, `less`, `fastfetch`, `tree`, `file`, `htop`, `bc`, `curl` and Doom.
 `ll` lists with `ls -la`. The console draws the prompt cursor. The bar
 starts 1 to 8 CPUs, sets the size of the terminal letters, can show the 800x600
@@ -34,6 +35,7 @@ make help
 make run
 # then open http://127.0.0.1:8080/?boot=0 and press Boot
 # shell user ir0, password ir0; then: ls -la    sudo id
+# sudo does not give a root shell
 ```
 
 `make run` builds the kernel and the disk when they are missing, then starts
